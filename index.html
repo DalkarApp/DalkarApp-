@@ -10028,7 +10028,9 @@ aramaTemizle=function(c){
 const chatBildirimToastV83=chatBildirimToast;
 chatBildirimToast=function(m){
   chatBildirimToastV83.apply(this,arguments);
-  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"){ const n=new Notification(m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"),{body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"dalkar-"+m.id}); n.onclick=function(){ window.focus(); n.close(); }; } }catch(e){}
+  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"){ const bas=m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"), opt={body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"dalkar-"+m.id,renotify:true,vibrate:[200,100,200],icon:"/logo-192.png",badge:"/badge-96.png",data:{url:location.href.split("#")[0]}};
+    const eskiYol=function(){ try{ const n=new Notification(bas,opt); n.onclick=function(){ window.focus(); n.close(); }; }catch(x){} };
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if(r) r.showNotification(bas,opt); else eskiYol(); }).catch(eskiYol); else eskiYol(); } }catch(e){}
 };
 async function bildirimIzinIste(){
   if(!window.Notification){ toast("Bu tarayıcı bildirimleri desteklemiyor.","error"); return; }

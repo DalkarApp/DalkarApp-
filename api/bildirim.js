@@ -6,6 +6,14 @@ const SB = () => process.env.SUPABASE_URL;
 const KEY = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
 const H = () => ({ apikey: KEY(), Authorization: "Bearer " + KEY(), "Content-Type": "application/json" });
 const kisa = (t, n = 140) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+// Sohbetteki özel kodları okunur metne çevir (uygulamadaki chatOnizle ile aynı)
+const onizle = (t) => {
+  t = String(t || "");
+  const c = t.match(/^call:(vid|ses):(ok|cevapsiz)/);
+  if (c) return (c[1] === "vid" ? "📹 Görüntülü arama" : "📞 Sesli arama") + (c[2] === "cevapsiz" ? " (cevapsız)" : "");
+  return t.replace(/\[\[F\|[^|\]]*\|(img|dosya|ses)\|([^|\]]*)\|\d+\]\]|\[\[L\|[-\d.]+\|[-\d.]+\]\]/g, (m, tur, ad) =>
+    m.startsWith("[[L|") ? "📍 Konum" : tur === "img" ? "📷 Fotoğraf" : tur === "ses" ? "🎤 Ses mesajı" : "📎 " + ad);
+};
 
 function hkdf(salt, ikm, info, len) { return Buffer.from(crypto.hkdfSync("sha256", ikm, salt, info, len)); }
 
@@ -66,7 +74,7 @@ async function gonder(liste, veri) {
 
 async function isle(event) {
   const q = event.queryStringParameters || {};
-  if (!process.env.PUSH_SIR || q.s !== process.env.PUSH_SIR) return { statusCode: 401, body: "yetkisiz" };
+  if (!process.env.PUSH_SIR || (q.s !== process.env.PUSH_SIR && event.sir !== process.env.PUSH_SIR)) return { statusCode: 401, body: "yetkisiz" };
   if (q.test === "1") return { statusCode: 200, body: "calisiyor; ortam: " + ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"].map((k) => k + "=" + (process.env[k] ? "var" : "YOK")).join(", ") };
   let p; try { p = JSON.parse(event.body || ""); } catch { return { statusCode: 200, body: "bos" }; }
   const t = p.table, r = p.record;
@@ -86,7 +94,7 @@ async function isle(event) {
       const hepsi = await abonelikler("push:");
       liste = hepsi.filter((x) => { try { const o = JSON.parse(x.deger); return o.t === tip && o.k !== r.gonderen; } catch { return false; } });
     } else liste = await abonelikler("push:" + alici + ":");
-    const n = await gonder(liste, { title: r.gonderen_adi || "DALKAR", body: kisa(r.metin), tag: "m-" + (r.gonderen || "x"), url: "./" });
+    const n = await gonder(liste, { title: r.gonderen_adi || "DALKAR", body: kisa(onizle(r.metin)), tag: "m-" + (r.gonderen || "x"), url: "./" });
     return { statusCode: 200, body: "ok " + n + "/" + liste.length };
   }
   if (t === "bildirimler") {
@@ -100,6 +108,6 @@ async function isle(event) {
 
 module.exports = async (req, res) => {
   const body = typeof req.body === "string" ? req.body : JSON.stringify(req.body || {});
-  const r = await isle({ queryStringParameters: req.query || {}, body });
+  const r = await isle({ queryStringParameters: req.query || {}, sir: req.headers["x-push-sir"], body });
   res.status(r.statusCode).send(r.body);
 };
