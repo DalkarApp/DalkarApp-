@@ -2,11 +2,25 @@
 self.addEventListener("install",function(){ self.skipWaiting(); });
 self.addEventListener("activate",function(e){ e.waitUntil(self.clients.claim()); });
 self.addEventListener("push",function(e){
-  let d={}; try{ d=e.data?e.data.json():{}; }catch(x){ d={title:"DALKAR",body:e.data?e.data.text():""}; }
+  // Gelen veriyi güvenle ayrıştır: JSON ise nesne, düz metinse gövde olarak kullan
+  let d={};
+  try{ d=e.data?e.data.json():{}; }
+  catch(x){ let t=""; try{ t=e.data?e.data.text():""; }catch(y){} d={title:"DALKAR",body:t}; }
+  if(!d||typeof d!=="object") d={body:String(d||"")};
+  const baslik=String(d.title||"DALKAR");
+  const secenek={
+    body:String(d.body||""),
+    icon:"/logo-192.png",
+    badge:"/logo-192.png",
+    tag:d.tag||"dalkar",
+    renotify:true,
+    data:{url:d.url||"./"}
+  };
   e.waitUntil((async function(){
     const list=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    // Uygulama açık ve ekrandaysa kullanıcı zaten görüyor; yine de başka durumda mutlaka bildirim göster
     if(list.some(function(c){ return c.visibilityState==="visible"&&c.focused; })) return;
-    await self.registration.showNotification(d.title||"DALKAR",{body:d.body||"",tag:d.tag||"dalkar",renotify:true,data:{url:d.url||"./"}});
+    await self.registration.showNotification(baslik,secenek);
   })());
 });
 self.addEventListener("notificationclick",function(e){
