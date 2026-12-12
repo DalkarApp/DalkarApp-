@@ -17,3 +17,12 @@ self.addEventListener("notificationclick",function(e){
     return self.clients.openWindow((e.notification.data&&e.notification.data.url)||"./");
   })());
 });
+// Kurulabilir uygulama için fetch dinleyicisi (ağdan olduğu gibi geçirir)
+self.addEventListener("fetch",function(e){
+  // Sayfa gezintilerinde ağdan al; ağ yoksa (çevrimdışı) basit bir yedek yanıt ver. Diğer istekler (API, resim) olduğu gibi geçer.
+  if(e.request.mode==="navigate"){
+    e.respondWith(fetch(e.request).catch(function(){
+      return new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><body style='background:#0d1016;color:#f2f3f5;font-family:sans-serif;text-align:center;padding:40px'><h2>DALKAR</h2><p>İnternet bağlantısı yok. Bağlanınca yeniden deneyin.</p>",{headers:{"Content-Type":"text/html; charset=utf-8"}});
+    }));
+  }
+});
