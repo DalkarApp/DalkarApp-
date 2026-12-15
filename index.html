@@ -74,7 +74,7 @@ button:active{transform:scale(.96)}
 .bnav-btn{flex:1;padding:10px 0 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:700;color:#5b6472;background:none;border:none;position:relative}
 .bnav-btn.active{color:#3f6fb0}
 .bnav-btn .icon{font-size:20px;line-height:1}
-.notif-dot{position:absolute;top:6px;right:calc(50% - 14px);background:#c15a5a;color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;animation:badgePop .3s ease;border:2px solid #151a22}
+.notif-dot{position:absolute;top:1px;right:calc(50% - 25px);background:#c15a5a;color:#fff;border-radius:9px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;font-size:10px;z-index:3;font-weight:900;display:flex;align-items:center;justify-content:center;animation:badgePop .3s ease;border:2px solid #151a22}
 
 /* ── Desktop nav ── */
 .dnav{background:#151a22;border-bottom:1px solid #262b35;padding:0 20px;display:none;align-items:center;gap:2px;flex-shrink:0}
@@ -7062,7 +7062,9 @@ function chatSistemCiz(me,alta){
   ge("chat-comp").style.display="none"; ge("chat-back").style.display="inline-block";
   ge("chat-yeni-btn").style.display="none"; ge("chat-title").textContent="⚙️ Sistem";
   const eskiAlt=body.scrollHeight-body.scrollTop-body.clientHeight<80, eskiTop=body.scrollTop;
-  const l=(notifs||[]).slice().sort(function(a,b){ return (a.olusturuldu||"").localeCompare(b.olusturuldu||""); });
+  // v135: mesajlar tablosundaki "sys" mesajları (ör. şikayet bildirimi) da burada görünür ve okundu sayılır
+  const sysM=(chatMsgs||[]).filter(function(m){ return m.gonderen!==me.key&&chatTK(m,me)==="sys"; });
+  const l=(notifs||[]).slice().concat(sysM.map(function(m){ return {_m:1,id:m.id,olusturuldu:m.olusturuldu,metin:m.metin,okundu:true}; })).sort(function(a,b){ return (a.olusturuldu||"").localeCompare(b.olusturuldu||""); });
   let h="<div style='padding:12px 12px 6px'>";
   if(!l.length) h+="<div style='text-align:center;color:#5b6472;font-size:12.5px;padding:30px 10px'>Sistem mesajı yok.</div>";
   let sonGun="";
@@ -7070,6 +7072,7 @@ function chatSistemCiz(me,alta){
     const z=new Date(n.olusturuldu);
     const gun=z.toLocaleDateString("tr-TR",{day:"numeric",month:"long"});
     if(gun!==sonGun){ sonGun=gun; h+="<div style='text-align:center;color:#5b6472;font-size:11px;margin:10px 0 6px'>"+gun+"</div>"; }
+    if(n._m){ h+="<div style='display:flex;flex-direction:column;margin-bottom:8px'><div class='cb ot' style='max-width:92%'><div style='font-size:11px;font-weight:800;color:#7fa8c9;margin-bottom:2px'>⚙️ Sistem</div>"+esc(n.metin||"")+"<div style='font-size:10px;opacity:.65;text-align:right;margin-top:4px'>"+z.toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})+"</div></div></div>"; return; }
     const onemli=NOTIF_ONEMLI_TUR.indexOf(n.tur)>=0;
     let metin=""; try{ metin=bildirimMetni(n)||""; }catch(e){ metin=n.mesaj||""; }
     h+="<div style='display:flex;flex-direction:column;margin-bottom:8px'><div class='cb ot' style='max-width:92%;"+(n.okundu?"":"border:1px solid #2c5a96")+"'>"
@@ -7080,6 +7083,7 @@ function chatSistemCiz(me,alta){
     if(!n.okundu&&!chatSysOkunduIstendi[n.id]){ chatSysOkunduIstendi[n.id]=1; try{ if(onemli) sysGorulenEkle(n.id); else markRead(n.id); }catch(e){} }
   });
   const yeni=h+"</div>";
+  if(sysM.length){ const sonM=sysM.reduce(function(x,m){ return m.olusturuldu>x?m.olusturuldu:x; },""); if(sonM>chatSeen(me,"sys")){ try{ localStorage.setItem(chatSeenKey(me,"sys"),sonM); }catch(e){} chatFabGuncelle(); } }
   if(body.getAttribute("data-sys")!==yeni){ body.innerHTML=yeni; body.setAttribute("data-sys",yeni); if(alta||eskiAlt) body.scrollTop=body.scrollHeight; else body.scrollTop=eskiTop; }
 }
 function notifTab(t){
@@ -7093,7 +7097,7 @@ function bildirimInboxCiz(){
   const el=ge("bildirim-inbox"); if(!el) return;
   const me=chatKim(); if(!me||me.tip==="yukleyici") return;
   const t=chatHata?{}:chatThreads(me);
-  const ok=sysOkunmamisSayi(), son=(notifs||[])[0];
+  const ok=sysOkunmamisSayi()+(t.sys?t.sys.okunmamis:0), son=(notifs||[])[0];
   let h="<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px'><span style='font-size:12px;color:#5b6472'>💬 Mesajlar</span>"
     +"<button onclick='bildirimYeniSohbet()' style='padding:8px 13px;background:#2c5a96;border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:800'>➕ Sohbete Başla</button></div>"
     +"<div style='background:#151a22;border:1px solid #262b35;border-radius:12px;overflow:hidden'>";
@@ -9565,6 +9569,18 @@ async function fotoBosalt(){
     }catch(e){ g.forEach(function(id){ if(_fotoOnbellek[id]===undefined) _fotoOnbellek[id]=""; }); }
   }
   if(yeni) fotoYenile();
+  avOnbellekYaz(l);
+}
+// v135: telefon bildiriminde kişinin fotoğrafı görünsün diye fotoğraflar sw.js'nin okuyacağı önbelleğe yazılır
+function avOnbellekYaz(ids){
+  if(!window.caches||!ids||!ids.length) return;
+  caches.open("dk-av").then(function(c){
+    ids.forEach(function(id){
+      const u="/av/"+encodeURIComponent(id), v=_fotoOnbellek[id];
+      if(!v){ c.delete(u).catch(function(){}); return; }
+      fetch(v).then(function(r){ return r.blob(); }).then(function(b){ return c.put(u,new Response(b,{headers:{"content-type":b.type||"image/jpeg"}})); }).catch(function(){});
+    });
+  }).catch(function(){});
 }
 function fotoYenile(){
   document.querySelectorAll("[data-fav]").forEach(function(el){
@@ -10428,7 +10444,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="134";
+const DK_SURUM="135";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
