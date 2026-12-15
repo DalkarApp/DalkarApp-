@@ -50,6 +50,34 @@ function avatarIkon(key, ad) {
   }).catch(function () { return null; });
 }
 
+// ── Arama: reddedilen aramayı hatırla (arayan birkaç saniyede bir yeniden çaldırır) ──
+var _red = {};
+function redMi(id) {
+  if (!id) return Promise.resolve(false);
+  if (_red[id]) return Promise.resolve(true);
+  return caches.open("dk-av").then(function (c) { return c.match("/red/" + encodeURIComponent(id)); }).then(function (r) { return !!r; }).catch(function () { return false; });
+}
+function redYaz(id) {
+  _red[id] = 1;
+  return caches.open("dk-av").then(function (c) { return c.put("/red/" + encodeURIComponent(id), new Response("1")); }).catch(function () {});
+}
+// Uygulamanın kaydettiği oturumla Supabase'e "reddedildi" yaz (uygulamayı açmadan)
+function aramaReddetSunucu(id) {
+  return caches.open("dk-av").then(function (c) { return c.match("/oturum"); }).then(function (r) { return r ? r.json() : null; }).then(function (o) {
+    if (!o || !o.url || !o.key || !o.tok || !id) return;
+    var h = { "apikey": o.key, "Authorization": "Bearer " + o.key, "Content-Type": "application/json", "x-dalkar-oturum": o.tok, "Prefer": "return=representation" };
+    var anahtar = "arama_c:" + id, deger = JSON.stringify({ durum: "red", z: Date.now() });
+    return fetch(o.url + "/rest/v1/sistem_ayar?anahtar=eq." + encodeURIComponent(anahtar), { method: "PATCH", headers: h, body: JSON.stringify({ deger: deger }) })
+      .then(function (r) { return r.ok ? r.json() : []; }).then(function (l) {
+        if (!l || !l.length) return fetch(o.url + "/rest/v1/sistem_ayar", { method: "POST", headers: h, body: JSON.stringify({ anahtar: anahtar, deger: deger }) });
+      });
+  }).catch(function () {});
+}
+function kapat(tag, kosul) {
+  return self.registration.getNotifications({ tag: tag }).catch(function () { return []; })
+    .then(function (l) { l.forEach(function (n) { if (!kosul || kosul(n)) n.close(); }); });
+}
+
 // Aynı kişiden gelen mesajlar tek bildirimde toplanır (WhatsApp gibi):
 // başlık "Ahmet (3 mesaj)", altında yalnız EN SON mesaj.
 self.addEventListener("push", function (e) {
@@ -59,55 +87,90 @@ self.addEventListener("push", function (e) {
   var baslik = d.title || d.baslik || "DALKAR";
   var metin = String(d.body || d.mesaj || "Yeni bildiriminiz var").slice(0, 200);
   var tag = d.tag || ("dalkar-" + Date.now());
-  var arama = !!d.arama;                         // gelen arama: tek, ekranda kalan, uzun titreşimli bildirim
-  var grupla = tag.indexOf("m-") === 0 && !arama;
+  var arama = !!d.arama;                         // gelen arama: Reddet / Yanıtla düğmeli, ekranda kalan bildirim
+  var cagri = d.cagri || null;                   // arama bitti: cevapsızsa "cevapsız arama" kartı
+  var tagKisi = tag.indexOf("m-") === 0 ? tag.slice(2) : "";
+  var kisi = (arama || cagri) ? (d.kisi || tagKisi) : tagKisi;
+  if (arama) tag = "a-" + kisi;                  // arama kartı mesaj kartından ayrı durur
+  var grupla = tag.indexOf("m-") === 0 && !arama && !cagri;
 
-  // Uygulama şu an ekranda açıksa bildirim gösterme: mesaj/arama zaten uygulamanın içinde görünür
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(function () { return []; }).then(function (l) {
-    if (l.some(function (c) { return c.visibilityState === "visible"; })) return null;
-    return self.registration.getNotifications({ tag: tag }).catch(function () { return []; }).then(function (eskiler) { return eskiler; });
-  }).then(function (eskiler) {
-    if (eskiler === null) return;
-    var satirlar = [];
-    if (grupla) {
-      var tekrar = false;
-      eskiler.forEach(function (n) { if (n.data && n.data.satirlar) satirlar = n.data.satirlar; if (d.id && n.data && n.data.id === d.id) tekrar = true; });
-      if (tekrar) return;   // aynı mesaj (aynı numara) ikinci kez geldiyse atla
-      satirlar = satirlar.concat([metin]);
-    } else {
-      if (d.id && eskiler.some(function (n) { return n.data && n.data.id === d.id; })) return;
-      satirlar = arama ? [] : [metin];   // arama kartı sonraki mesaj sayısına karışmaz
-    }
-    var adet = arama ? 1 : satirlar.length;
-    var kisi = tag.indexOf("m-") === 0 ? tag.slice(2) : "";
-    var ad = String(baslik).replace(/^📞 |^📹 /, "");
-    return (kisi ? avatarIkon(kisi, ad) : Promise.resolve(null)).then(function (ikon) {
-    eskiler.forEach(function (n) { n.close(); });
-    return self.registration.showNotification(adet > 1 ? baslik + " (" + adet + " mesaj)" : baslik, {
-      body: metin,
-      icon: d.icon || ikon || "/logo-192.png",   // kişinin fotoğrafı + köşede logo (yoksa logo)
-      badge: d.badge || "/badge-96.png",   // üst çubuktaki küçük beyaz simge
-      tag: tag,
-      renotify: true,                      // her yeni mesajda ses/titreşim
-      silent: false,
-      vibrate: arama ? [600, 300, 600, 300, 600, 300, 600, 300, 600] : [250, 120, 250],
-      timestamp: Date.now(),
-      requireInteraction: arama,
-      data: { url: d.url || "/", id: d.id || null, satirlar: satirlar.slice(-20) }
+    var acik = l.some(function (c) { return c.visibilityState === "visible"; });
+    // arama bittiyse çalan arama kartını her durumda kaldır
+    var once = cagri ? kapat("a-" + kisi) : Promise.resolve();
+    return once.then(function () {
+      if (acik) return null;                      // uygulama ekrandaysa her şey zaten içinde görünür
+      if (cagri && !cagri.cevapsiz) return null;  // cevaplanmış arama için bildirim yok
+      if (arama) return redMi(d.cagriId).then(function (r) { return r ? null : self.registration.getNotifications({ tag: tag }).catch(function () { return []; }); });
+      return self.registration.getNotifications({ tag: cagri ? "c-" + kisi : tag }).catch(function () { return []; });
     });
+  }).then(function (eskiler) {
+    if (eskiler === null || eskiler === undefined) return;
+    var ad = String(baslik).replace(/^📞 |^📹 /, "");
+    var sec = { body: metin, tag: tag, actions: [], data: { url: d.url || "/", id: d.id || null, kisi: kisi } };
+
+    if (arama) {
+      // aynı arama birkaç saniyede bir tekrar gelir: her seferinde yeniden çalar (zil gibi)
+      sec.actions = [{ action: "reddet", title: "Reddet" }, { action: "yanitla", title: d.video ? "Video" : "Yanıtla" }];
+      sec.requireInteraction = true;
+      sec.vibrate = [800, 400, 800, 400, 800, 400, 800];
+      sec.data.arama = true; sec.data.cagriId = d.cagriId || ""; sec.data.video = !!d.video;
+    } else if (cagri) {
+      var say = 0;
+      eskiler.forEach(function (n) { if (n.data && n.data.cevapsiz) say = n.data.cevapsiz; if (d.id && n.data && n.data.id === d.id) say = -1; });
+      if (say < 0) return;
+      say++;
+      tag = sec.tag = "c-" + kisi;
+      sec.body = say > 1 ? say + " cevapsız arama" : (cagri.video ? "Cevapsız görüntülü arama" : "Cevapsız sesli arama");
+      sec.actions = [{ action: "geri", title: "Geri ara" }, { action: "mesaj", title: "Mesaj gönder" }];
+      sec.vibrate = [250, 120, 250];
+      sec.data.cevapsiz = say; sec.data.video = !!cagri.video;
+    } else {
+      var satirlar = [];
+      if (grupla) {
+        var tekrar = false;
+        eskiler.forEach(function (n) { if (n.data && n.data.satirlar) satirlar = n.data.satirlar; if (d.id && n.data && n.data.id === d.id) tekrar = true; });
+        if (tekrar) return;   // aynı mesaj (aynı numara) ikinci kez geldiyse atla
+        satirlar = satirlar.concat([metin]);
+      } else {
+        if (d.id && eskiler.some(function (n) { return n.data && n.data.id === d.id; })) return;
+        satirlar = [metin];
+      }
+      if (satirlar.length > 1) baslik = baslik + " (" + satirlar.length + " mesaj)";
+      sec.vibrate = [250, 120, 250];
+      sec.data.satirlar = satirlar.slice(-20);
+    }
+    return ((kisi && /^[kymg]:/.test(kisi)) ? avatarIkon(kisi, ad) : Promise.resolve(null)).then(function (ikon) {
+      eskiler.forEach(function (n) { n.close(); });
+      sec.icon = d.icon || ikon || "/logo-192.png";   // kişinin fotoğrafı + köşede logo (yoksa logo)
+      sec.badge = d.badge || "/badge-96.png";         // üst çubuktaki küçük beyaz simge
+      sec.renotify = true;                            // her yenisinde ses/titreşim
+      sec.silent = false;
+      sec.timestamp = Date.now();
+      return self.registration.showNotification(arama || cagri ? ad : baslik, sec);
     });
   }));
 });
 
-// Bildirime dokununca uygulamayı aç (her telefonda çalışacak şekilde)
+// Bildirime / düğmesine dokununca
 self.addEventListener("notificationclick", function (e) {
-  e.notification.close();
-  var hedef = new URL((e.notification.data && e.notification.data.url) || "/", self.registration.scope).href;
+  var n = e.notification, v = n.data || {}, eylem = e.action || "";
+  n.close();
+  if (eylem === "reddet") {
+    e.waitUntil(Promise.all([redYaz(v.cagriId), aramaReddetSunucu(v.cagriId)]));
+    return;
+  }
+  var ileti = null, yol = v.url || "/";
+  if (eylem === "yanitla" || (v.arama && !eylem)) { ileti = { tip: "arama-kabul", id: v.cagriId, oto: eylem === "yanitla" }; yol = "/?arama=" + (eylem === "yanitla" ? "kabul" : "goster") + "&id=" + encodeURIComponent(v.cagriId || ""); }
+  else if (eylem === "geri") { ileti = { tip: "geri-ara", kisi: v.kisi, video: !!v.video }; yol = "/?ara=" + encodeURIComponent(v.kisi || "") + "&video=" + (v.video ? 1 : 0); }
+  else if (eylem === "mesaj" || v.kisi) { ileti = { tip: "sohbet", kisi: v.kisi }; yol = "/?sohbet=" + encodeURIComponent(v.kisi || ""); }
+  var hedef = new URL(yol, self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (l) {
     var ac = function () { return self.clients.openWindow ? self.clients.openWindow(hedef) : null; };
     var k = null;
     for (var i = 0; i < l.length; i++) { if (l[i].url.indexOf(self.registration.scope) === 0) { k = l[i]; break; } }
     if (!k) return ac();
+    if (ileti) try { k.postMessage({ dkBildirim: ileti }); } catch (x) {}
     return Promise.resolve().then(function () { return k.focus(); })
       .then(function (f) { if (!f) return ac(); }, ac);   // odaklanamazsa yeni pencerede aç
   }));

@@ -8421,7 +8421,7 @@ function aramaMikTog(){ const c=aramaAktif; if(!c||!c.yerel) return; const t=c.y
 function aramaKamTog(){ const c=aramaAktif; if(!c||!c.yerel) return; const t=c.yerel.getVideoTracks()[0]; if(!t) return; t.enabled=!t.enabled; ge("ar-kam").classList.toggle("on",!t.enabled); }
 async function aramaBitir(bildir){
   const c=aramaAktif; if(!c) return;
-  if(bildir){ try{ await ayarYaz("arama_b:"+c.id,JSON.stringify({z:Date.now()})); }catch(e){} if(c.yon==="giden"&&!c.bagli){ try{ await ayarYaz("arama:"+c.karsi,""); }catch(e){} } }
+  if(bildir){ try{ await ayarYaz("arama_b:"+c.id,JSON.stringify({z:Date.now()})); }catch(e){} if(c.yon==="giden"){ try{ await ayarYaz("arama:"+c.karsi,""); }catch(e){} } }
   aramaTemizle(c);
 }
 function aramaTemizle(c){
@@ -10444,7 +10444,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="135";
+const DK_SURUM="136";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -10562,10 +10562,16 @@ async function chatAramaAc(video,key){
     const medyaP=aramaMedya(c.video); medyaP.catch(function(){});
     await pc.setLocalDescription(await pc.createOffer()); await aramaTopla(pc);
     if(aramaAktif!==c) { try{ (await medyaP).getTracks().forEach(function(x){ x.stop(); }); }catch(e){} return; }
-    const yaz=ayarYaz("arama:"+t,JSON.stringify({id:c.id,de:me.key,ad:me.ad,video:c.video,sdp:pc.localDescription.sdp,z:Date.now()}));
+    const teklifJ=function(){ return JSON.stringify({id:c.id,de:me.key,ad:me.ad,video:c.video,sdp:pc.localDescription.sdp,z:Date.now()}); };
+    const yaz=ayarYaz("arama:"+t,teklifJ());
     c.yerel=await medyaP; if(aramaAktif!==c){ c.yerel.getTracks().forEach(function(x){ x.stop(); }); return; }
     aramaTrackTak(c); await yaz;
     aramaDurum("Çalıyor…");
+    // v136: karşı tarafın telefonu zil gibi tekrar tekrar çalsın (her 5 sn yeni bildirim gider)
+    c.zilTekrar=setInterval(function(){
+      if(aramaAktif!==c||c.bagli||c.cevaplandi||c.kabul){ clearInterval(c.zilTekrar); return; }
+      ayarYaz("arama:"+t,teklifJ()).then(function(){ if(aramaAktif!==c&&!c.bagli) ayarYaz("arama:"+t,"").catch(function(){}); }).catch(function(){});
+    },5000);
     c.poll=setInterval(function(){ aramaGidenKontrol(c); },600);
     c.zamanAsimi=setTimeout(function(){ if(aramaAktif===c&&!c.bagli){ toast("Cevap verilmedi.","info"); aramaBitir(true); } },45000);
   }catch(e){
@@ -10593,7 +10599,12 @@ async function aramaGelenKontrol(){
             await pc.setLocalDescription(await pc.createAnswer()); await aramaTopla(pc); return pc.localDescription.sdp;
           })(); c.cevapP.catch(function(){});
         }catch(e){ c.cevapP=null; }
-      } else if(a&&a.yon==="gelen"&&(!r||r.id!==a.id||Math.abs(Date.now()-r.z)>90000)){ aramaTemizle(a); }
+      } else if(a&&a.yon==="gelen"){
+        // v136: tek bir okuma hatası (uygulama öne gelirken ağ meşgul) aramayı kapatmasın: 3 kez üst üste yoksa kapat
+        if(!r){ a._yok=(a._yok||0)+1; if(a._yok>=3) aramaTemizle(a); }
+        else if(r.id!==a.id||Math.abs(Date.now()-r.z)>90000) aramaTemizle(a);
+        else a._yok=0;
+      }
     }
   }catch(e){}
   _aramaPollBusy=false;
@@ -13456,6 +13467,49 @@ setInterval(async function(){
 function musteriMesaj(id){ try{ chatAc("liste"); }catch(e){} chatThreadAc("m:"+id); }
 // Start
 init();
+
+// ═══ v136: bildirim düğmeleri (Yanıtla / Reddet / Geri ara / Mesaj gönder) ═══
+// sw.js "Reddet"i uygulamayı açmadan yazabilsin diye oturum bilgisi önbelleğe yazılır
+let _swOturum=null;
+function swOturumYaz(){
+  if(!window.caches||!/^https?:/.test(location.protocol)) return;
+  const tok=oturumAl(); if(tok===_swOturum) return; _swOturum=tok;
+  caches.open("dk-av").then(function(c){
+    if(!tok) return c.delete("/oturum");
+    return c.put("/oturum",new Response(JSON.stringify({url:SB_URL,key:SB_KEY,tok:tok}),{headers:{"content-type":"application/json"}}));
+  }).catch(function(){});
+}
+setInterval(swOturumYaz,15000); setTimeout(swOturumYaz,2000);
+let _bEylem=null;
+function bildirimEylemAl(o){ if(o&&o.tip){ o.z=Date.now(); _bEylem=o; bildirimEylemCalis(); } }
+function bildirimEylemCalis(){
+  const o=_bEylem; if(!o) return;
+  if(Date.now()-o.z>60000){ _bEylem=null; return; }
+  const me=chatKim(); if(!me) return;
+  try{
+    if(o.tip==="arama-kabul"){
+      if(!aramaAktif){ try{ aramaGelenKontrol(); }catch(e){} return; }
+      if(o.id&&aramaAktif.id!==o.id) return;   // başka (eski) bir arama: doğru arama gelene kadar bekle
+      if(aramaAktif.yon==="gelen"&&!aramaAktif.bagli&&!aramaAktif.kabul&&o.oto) aramaKabul();
+      _bEylem=null;
+    } else if(o.tip==="geri-ara"){
+      _bEylem=null; if(!aramaAktif&&o.kisi) chatAramaAc(!!o.video,o.kisi);
+    } else if(o.tip==="sohbet"){
+      _bEylem=null; if(o.kisi&&/^(k|y|m|g|grp):/.test(o.kisi)) chatThreadAc(o.kisi);
+    }
+  }catch(e){ _bEylem=null; }
+}
+setInterval(bildirimEylemCalis,400);
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ if(e.data&&e.data.dkBildirim) bildirimEylemAl(e.data.dkBildirim); });
+(function(){
+  try{
+    const q=new URLSearchParams(location.search); let o=null;
+    if(q.get("arama")) o={tip:"arama-kabul",id:q.get("id")||"",oto:q.get("arama")==="kabul"};
+    else if(q.get("ara")) o={tip:"geri-ara",kisi:q.get("ara"),video:q.get("video")==="1"};
+    else if(q.get("sohbet")) o={tip:"sohbet",kisi:q.get("sohbet")};
+    if(o){ history.replaceState(null,"",location.pathname); bildirimEylemAl(o); }
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
