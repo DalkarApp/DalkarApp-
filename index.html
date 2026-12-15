@@ -659,6 +659,9 @@ button:active{transform:scale(.96)}
       <div class="card" id="bildirim-kart" style="margin-bottom:14px"><div class="pb-row"><div class="pb-t"><div class="pb-bas">Telefon bildirimleri</div><div class="pb-alt"></div></div><button class="pb-sw" type="button" aria-label="Bildirimleri aç veya kapat" onclick="pushDegistir()"></button></div></div>
 
 
+      <!-- Arama testi — herkes -->
+      <div class="card" id="arama-test-kart" style="margin-bottom:14px"><div class="pb-row"><div class="pb-t"><div class="pb-bas">Arama testi</div><div style="font-size:12px;color:#8b93a1;line-height:1.5;margin-top:4px">Arama bağlanmıyorsa bu telefonda neyin engellediğini gösterir.</div></div><button type="button" style="flex:none;padding:10px 16px;border:none;border-radius:11px;background:#2c5a96;color:#fff;font-weight:800;font-size:13px" onclick="aramaTesti()">Test et</button></div></div>
+
       <!-- Hesap Bilgileri — sadece ana yönetici -->
       <div class="card" id="hesap-bilgi-card" style="margin-bottom:14px;display:none">
         <div class="sec-hdr">👤 Hesap Bilgilerini Düzenle</div>
@@ -10425,7 +10428,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="133";
+const DK_SURUM="134";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
