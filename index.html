@@ -10424,6 +10424,57 @@ async function aramaIceYukle(){
   }catch(e){}
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
+// ── Arama günlüğü: son aramaların adımları (Ayarlar → Arama testi'nde görünür) ──
+function aLog(m){ try{ const l=JSON.parse(localStorage.getItem("dalkar_arama_log")||"[]"); const d=new Date(); l.push(String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0")+" "+m); localStorage.setItem("dalkar_arama_log",JSON.stringify(l.slice(-60))); }catch(e){} }
+const aramaPcV131=aramaPc;
+aramaPc=function(c){
+  const pc=aramaPcV131.apply(this,arguments);
+  try{
+    const say={host:0,srflx:0,relay:0};
+    pc.addEventListener("icecandidate",function(e){ if(e.candidate){ const m=/ typ (\w+)/.exec(e.candidate.candidate); if(m&&say[m[1]]!==undefined) say[m[1]]++; } else aLog("Aday: yerel "+say.host+", dış "+say.srflx+", TURN "+say.relay); });
+    pc.addEventListener("iceconnectionstatechange",function(){ aLog("ICE: "+pc.iceConnectionState); });
+    pc.addEventListener("connectionstatechange",function(){ aLog("Bağlantı: "+pc.connectionState); if(pc.connectionState==="connected"){ try{ pc.getStats().then(function(st){ st.forEach(function(x){ if(x.type==="candidate-pair"&&x.state==="succeeded"&&x.nominated){ const lc=st.get(x.localCandidateId); if(lc) aLog("Yol: "+(lc.candidateType==="relay"?"TURN üzerinden":lc.candidateType==="srflx"?"doğrudan (internet)":"doğrudan (aynı ağ)")); } }); }); }catch(e){} } });
+  }catch(e){}
+  return pc;
+};
+const chatAramaAcV131=chatAramaAc;
+chatAramaAc=function(v,k){ aLog("— Giden "+(v?"görüntülü":"sesli")+" arama · TURN "+(_iceTurn?"var":"YOK")); return chatAramaAcV131.apply(this,arguments); };
+const aramaKabulV131=aramaKabul;
+aramaKabul=function(){ aLog("Kabul edildi"); return aramaKabulV131.apply(this,arguments); };
+const aramaTemizleV131=aramaTemizle;
+aramaTemizle=function(c){ const x=c||aramaAktif; if(x) aLog("Arama kapandı ("+(x.bagli?"görüşüldü":"bağlanmadı")+")"); return aramaTemizleV131.apply(this,arguments); };
+const toastV131=toast;
+toast=function(m,t){ try{ if(aramaAktif&&/arama|bağlan|kamera|mikrofon|izin/i.test(String(m))) aLog("Uyarı: "+m); }catch(e){} return toastV131.apply(this,arguments); };
+
+async function aramaTesti(){
+  const o=mKutu(mBas("Arama testi","Bu telefonda aramayı engelleyen bir şey var mı bakar. Sonucun ekran görüntüsünü gönderebilirsiniz.")+"<div id='at-l' style='font-size:13px;line-height:1.9;color:#d6dbe3'></div><div id='at-g' style='margin-top:12px'></div>"+mBtn("at-k","Kapat","#262b35","#f2f3f5"));
+  ge("at-k").onclick=function(){ o.style.display="none"; };
+  const l=ge("at-l"); const yaz=function(ok,m){ l.insertAdjacentHTML("beforeend","<div>"+(ok===true?"✅":ok===false?"❌":"⚠️")+" "+esc(m)+"</div>"); };
+  const tel=/Android ([\d.]+)/.exec(navigator.userAgent), cr=/Chrome\/(\d+)/.exec(navigator.userAgent);
+  yaz(null,"Cihaz: "+(tel?"Android "+tel[1]:"bilinmiyor")+" · Chrome "+(cr?cr[1]:"?")+(window.matchMedia("(display-mode: standalone)").matches?" · uygulama":" · tarayıcı"));
+  yaz(RT.durum==="acik",RT.durum==="acik"?"Anlık bağlantı açık":"Anlık bağlantı kapalı (arama geç fark edilebilir)");
+  try{ const p=pushDurum(); yaz(p==="acik",p==="acik"?"Bildirimler açık":"Bildirimler kapalı ("+p+")"); }catch(e){}
+  try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); st.getTracks().forEach(function(t){ t.stop(); }); yaz(true,"Mikrofon izni var"); }catch(e){ yaz(false,"Mikrofon: "+aramaIzinMetni(e,"açılamadı")); }
+  try{ const st=await navigator.mediaDevices.getUserMedia({video:true}); st.getTracks().forEach(function(t){ t.stop(); }); yaz(true,"Kamera izni var"); }catch(e){ yaz(false,"Kamera: "+aramaIzinMetni(e,"açılamadı")); }
+  _iceZ=Date.now(); await aramaIceYukle();
+  yaz(_iceTurn,_iceTurn?"TURN sunucusu tanımlı ("+ARAMA_ICE.iceServers.length+" grup)":"TURN sunucusu YOK — mobil veride arama bağlanmaz");
+  yaz(null,"TURN bağlantısı deneniyor…");
+  try{
+    const pc=new RTCPeerConnection(ARAMA_ICE); pc.createDataChannel("t"); const say={host:0,srflx:0,relay:0};
+    await new Promise(function(bit){ const tm=setTimeout(bit,8000); pc.onicecandidate=function(e){ if(!e.candidate){ clearTimeout(tm); return bit(); } const m=/ typ (\w+)/.exec(e.candidate.candidate); if(m&&say[m[1]]!==undefined) say[m[1]]++; }; pc.createOffer().then(function(x){ return pc.setLocalDescription(x); }).catch(bit); });
+    pc.close(); l.lastChild.remove();
+    yaz(say.srflx>0,"İnternete çıkış (STUN): "+(say.srflx?"var":"YOK"));
+    yaz(say.relay>0?true:(_iceTurn?false:null),"TURN aktarma: "+(say.relay?"çalışıyor ("+say.relay+" yol)":"ulaşılamadı"));
+  }catch(e){ yaz(false,"Bağlantı testi yapılamadı: "+e.message); }
+  let lg=[]; try{ lg=JSON.parse(localStorage.getItem("dalkar_arama_log")||"[]"); }catch(e){}
+  ge("at-g").innerHTML="<div style='font-weight:800;font-size:12px;color:#8b93a1;margin-bottom:6px'>SON ARAMALARIN KAYDI</div><div style='font-size:11.5px;color:#9aa3b0;font-family:monospace;white-space:pre-wrap;background:#10141b;border-radius:10px;padding:10px;max-height:240px;overflow:auto'>"+(lg.length?esc(lg.slice(-25).join("\n")):"Henüz kayıt yok. Bir arama yapıp tekrar bakın.")+"</div>";
+}
+const profCizV131=profCiz;
+profCiz=async function(){
+  const r=await profCizV131.apply(this,arguments);
+  try{ const sc=document.querySelector("#prof-ov .ks-sc"); if(sc&&!ge("pf-arama-test")){ const d=document.createElement("div"); d.className="ks-kart"; d.id="pf-arama-test"; d.innerHTML="<div class='ks-bas'><span>ARAMA</span></div><button class='ayar-btn' onclick='aramaTesti()'>"+ikon("phone",18)+"Arama testi</button>"; sc.appendChild(d); } }catch(e){}
+  return r;
+};
 function aramaPc(c){
   const pc=new RTCPeerConnection(ARAMA_ICE2); c.pc=pc; c.uzak=new MediaStream();
   pc.ontrack=function(e){
@@ -10490,7 +10541,7 @@ async function aramaGelenKontrol(){
     const a=aramaAktif;
     if(!a||(a.yon==="gelen"&&!a.bagli&&!a.kabul)){
       const r=await aramaOku("arama:"+me.key);
-      if(r&&r.id&&Date.now()-r.z<50000&&!_aramaGorulen[r.id]&&!aramaAktif){
+      if(r&&r.id&&Math.abs(Date.now()-r.z)<90000&&!_aramaGorulen[r.id]&&!aramaAktif){
         _aramaGorulen[r.id]=1;
         const c={id:r.id,karsi:r.de,ad:(r.ad||"Arama"),video:!!r.video,yon:"gelen",teklif:r.sdp,baslangic:Date.now()};
         aramaAktif=c; aramaGoster(c.ad,c.video?"Görüntülü arama":"Sesli arama","gelen"); aramaZil(true);
@@ -10503,7 +10554,7 @@ async function aramaGelenKontrol(){
             await pc.setLocalDescription(await pc.createAnswer()); await aramaTopla(pc); return pc.localDescription.sdp;
           })(); c.cevapP.catch(function(){});
         }catch(e){ c.cevapP=null; }
-      } else if(a&&a.yon==="gelen"&&(!r||r.id!==a.id||Date.now()-r.z>50000)){ aramaTemizle(a); }
+      } else if(a&&a.yon==="gelen"&&(!r||r.id!==a.id||Math.abs(Date.now()-r.z)>90000)){ aramaTemizle(a); }
     }
   }catch(e){}
   _aramaPollBusy=false;
@@ -10658,7 +10709,7 @@ chatCiz=function(){
 };
 function msgTabsGuncelle(){
   const bar=ge("msg-tabs"); if(!bar) return; const me=chatKim(); const ov=ge("chat-ov"); const acik=ov&&ov.classList.contains("open");
-  const goster=!!me&&(acik||(!acik&&window._aktifSayfa==="bildirim"&&document.getElementById("screen-app").classList.contains("active")));
+  const goster=!!me&&((acik&&chatGor==="liste")||(!acik&&window._aktifSayfa==="bildirim"&&document.getElementById("screen-app").classList.contains("active")));
   bar.classList.toggle("on",goster); document.body.classList.toggle("msg-tabs-on",goster);
   document.body.classList.toggle("mt-thr",!!(goster&&acik&&chatGor!=="liste"));
   if(!goster) return;
