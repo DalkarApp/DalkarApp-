@@ -12278,7 +12278,7 @@ const chatCizV100=chatCiz;
 chatCiz=function(){ const r=chatCizV100.apply(this,arguments); try{ const k=ge("chat-hizli"); if(k&&!(chatThread&&String(chatThread).indexOf("m:")===0)) k.remove(); }catch(e){} return r; };
 
 // ═══ v104: Telefon bildirimi (Web Push) ═══
-const PUSH_PUB="BFoKJ-3ULSO45aJciFmrZ7mj91gMAqMjj2R8xoIc4LCWgmycCNQJ-4bmsAF944pROAjCeq5Dx0-NcyukF9LYBVw";
+const PUSH_PUB="BC7AuXJ5YLoUp0O0U0o_CK6PNDlVy3aLJWr_8SYwreje55v2B2cKEeJUCTE_seCigecCYwHD8cABqZ6UQ5xi4SU";
 function pushDestek(){ return "serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window; }
 function pushU8(b){ b=b.replace(/-/g,"+").replace(/_/g,"/"); const r=atob(b+"===".slice((b.length+3)%4)), a=new Uint8Array(r.length); for(let i=0;i<r.length;i++) a[i]=r.charCodeAt(i); return a; }
 function pushHash(s){ let h=5381; for(let i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36); }
@@ -12290,6 +12290,7 @@ async function pushKaydet(izinIste){
     if(Notification.permission!=="granted") return false;
     const reg=await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
     let s=await reg.pushManager.getSubscription();
+    try{ const ak=s&&s.options&&s.options.applicationServerKey; if(ak){ const b=btoa(String.fromCharCode.apply(null,new Uint8Array(ak))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); if(b!==PUSH_PUB){ await s.unsubscribe(); s=null; } } }catch(e){}
     if(!s) s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushU8(PUSH_PUB)});
     const j=s.toJSON(), ak="push:"+k.key+":"+pushHash(j.endpoint||"");
     await ayarYaz(ak,JSON.stringify({s:j,t:k.tip,k:k.key}));
