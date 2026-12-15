@@ -10028,7 +10028,7 @@ aramaTemizle=function(c){
 const chatBildirimToastV83=chatBildirimToast;
 chatBildirimToast=function(m){
   chatBildirimToastV83.apply(this,arguments);
-  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"&&pushDurum()!=="acik"){ const bas=m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"), opt={body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"m-"+(m.gonderen||"x"),renotify:true,vibrate:[250,120,250],icon:"/logo-192.png",badge:"/badge-96.png",data:{url:"/"}};
+  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"&&pushDurum()!=="acik"){ const bas=m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"), opt={body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"m-"+(/^g(rp)?:/.test(m.alici||"")?m.alici:(m.gonderen||"x")),renotify:true,vibrate:[250,120,250],icon:"/logo-192.png",badge:"/badge-96.png",data:{url:"/"}};
     const eskiYol=function(){ try{ const n=new Notification(bas,opt); n.onclick=function(){ window.focus(); n.close(); }; }catch(x){} };
     if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if(r) r.showNotification(bas,opt); else eskiYol(); }).catch(eskiYol); else eskiYol(); } }catch(e){}
 };

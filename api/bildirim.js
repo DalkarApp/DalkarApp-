@@ -67,7 +67,7 @@ async function isle(p) {
   if (!liste.length) return { statusCode: 200, body: { ok: true, gonderilen: 0, sonuc: [] } };
   const r = p.kayit || {};
   const veri = p.tablo === "mesajlar"
-    ? { title: kisa(r.gonderen_adi, 60) || "DALKAR", body: kisa(onizle(r.metin)) || "Yeni mesaj", tag: "m-" + (r.gonderen || "x"), url: "/" }
+    ? { title: kisa(r.gonderen_adi, 60) || "DALKAR", body: kisa(onizle(r.metin)) || "Yeni mesaj", tag: "m-" + (/^g(rp)?:/.test(r.alici || "") ? r.alici : (r.gonderen || "x")), id: r.id || null, url: "/" }
     : { title: kisa(r.baslik, 60) || "DALKAR", body: kisa(r.mesaj) || "Yeni bildirim", tag: "b-" + (r.id || Date.now()), url: "/" };
   const sonuc = await Promise.all(liste.map(async (x) => {
     try { return { anahtar: x.anahtar, durum: await pushGonder(x.s, veri, v) }; }

@@ -3,7 +3,7 @@ self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim()); });
 
 // Aynı kişiden gelen mesajlar tek bildirimde toplanır (WhatsApp gibi):
-// başlık "Ahmet (3 mesaj)", altında son 5 mesaj alt alta.
+// başlık "Ahmet (3 mesaj)", altında yalnız EN SON mesaj.
 self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; }
@@ -16,14 +16,15 @@ self.addEventListener("push", function (e) {
   e.waitUntil(self.registration.getNotifications({ tag: tag }).catch(function () { return []; }).then(function (eskiler) {
     var satirlar = [];
     if (grupla) {
-      eskiler.forEach(function (n) { if (n.data && n.data.satirlar) satirlar = n.data.satirlar; });
-      if (satirlar[satirlar.length - 1] === metin && eskiler.length) return;   // aynı mesaj ikinci kez geldiyse atla
+      var tekrar = false;
+      eskiler.forEach(function (n) { if (n.data && n.data.satirlar) satirlar = n.data.satirlar; if (d.id && n.data && n.data.id === d.id) tekrar = true; });
+      if (tekrar) return;   // aynı mesaj (aynı numara) ikinci kez geldiyse atla
       satirlar = satirlar.concat([metin]);
     } else satirlar = [metin];
     eskiler.forEach(function (n) { n.close(); });
     var adet = satirlar.length;
     return self.registration.showNotification(adet > 1 ? baslik + " (" + adet + " mesaj)" : baslik, {
-      body: satirlar.slice(-5).join("\n"),
+      body: metin,
       icon: d.icon || "/logo-192.png",     // bildirimdeki renkli logo
       badge: d.badge || "/badge-96.png",   // üst çubuktaki küçük beyaz simge
       tag: tag,
@@ -32,7 +33,7 @@ self.addEventListener("push", function (e) {
       vibrate: [250, 120, 250],
       timestamp: Date.now(),
       requireInteraction: !!d.arama,
-      data: { url: d.url || "/", satirlar: satirlar.slice(-20) }
+      data: { url: d.url || "/", id: d.id || null, satirlar: satirlar.slice(-20) }
     });
   }));
 });
