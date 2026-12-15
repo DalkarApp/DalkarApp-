@@ -11,7 +11,8 @@ self.addEventListener("push", function (e) {
   var baslik = d.title || d.baslik || "DALKAR";
   var metin = String(d.body || d.mesaj || "Yeni bildiriminiz var").slice(0, 200);
   var tag = d.tag || ("dalkar-" + Date.now());
-  var grupla = tag.indexOf("m-") === 0;
+  var arama = !!d.arama;                         // gelen arama: tek, ekranda kalan, uzun titreşimli bildirim
+  var grupla = tag.indexOf("m-") === 0 && !arama;
 
   e.waitUntil(self.registration.getNotifications({ tag: tag }).catch(function () { return []; }).then(function (eskiler) {
     var satirlar = [];
@@ -20,9 +21,12 @@ self.addEventListener("push", function (e) {
       eskiler.forEach(function (n) { if (n.data && n.data.satirlar) satirlar = n.data.satirlar; if (d.id && n.data && n.data.id === d.id) tekrar = true; });
       if (tekrar) return;   // aynı mesaj (aynı numara) ikinci kez geldiyse atla
       satirlar = satirlar.concat([metin]);
-    } else satirlar = [metin];
+    } else {
+      if (d.id && eskiler.some(function (n) { return n.data && n.data.id === d.id; })) return;
+      satirlar = arama ? [] : [metin];   // arama kartı sonraki mesaj sayısına karışmaz
+    }
     eskiler.forEach(function (n) { n.close(); });
-    var adet = satirlar.length;
+    var adet = arama ? 1 : satirlar.length;
     return self.registration.showNotification(adet > 1 ? baslik + " (" + adet + " mesaj)" : baslik, {
       body: metin,
       icon: d.icon || "/logo-192.png",     // bildirimdeki renkli logo
@@ -30,9 +34,9 @@ self.addEventListener("push", function (e) {
       tag: tag,
       renotify: true,                      // her yeni mesajda ses/titreşim
       silent: false,
-      vibrate: [250, 120, 250],
+      vibrate: arama ? [600, 300, 600, 300, 600, 300, 600, 300, 600] : [250, 120, 250],
       timestamp: Date.now(),
-      requireInteraction: !!d.arama,
+      requireInteraction: arama,
       data: { url: d.url || "/", id: d.id || null, satirlar: satirlar.slice(-20) }
     });
   }));

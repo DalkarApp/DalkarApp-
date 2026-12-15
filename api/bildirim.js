@@ -66,7 +66,10 @@ async function isle(p) {
   if (!v || !v.pub || !v.priv) return { statusCode: 400, body: { ok: false, hata: "vapid yok" } };
   if (!liste.length) return { statusCode: 200, body: { ok: true, gonderilen: 0, sonuc: [] } };
   const r = p.kayit || {};
-  const veri = p.tablo === "mesajlar"
+  const veri = p.tablo === "arama"
+    ? { title: (r.video ? "📹 " : "📞 ") + (kisa(r.ad, 50) || "Arama"), body: r.video ? "Görüntülü arıyor — açmak için dokunun" : "Sesli arıyor — açmak için dokunun",
+        tag: "m-" + (r.de || "x"), id: "arama-" + (r.id || Date.now()), arama: true, url: "/" }
+    : p.tablo === "mesajlar"
     ? { title: kisa(r.gonderen_adi, 60) || "DALKAR", body: kisa(onizle(r.metin)) || "Yeni mesaj", tag: "m-" + (/^g(rp)?:/.test(r.alici || "") ? r.alici : (r.gonderen || "x")), id: r.id || null, url: "/" }
     : { title: kisa(r.baslik, 60) || "DALKAR", body: kisa(r.mesaj) || "Yeni bildirim", tag: "b-" + (r.id || Date.now()), url: "/" };
   const sonuc = await Promise.all(liste.map(async (x) => {

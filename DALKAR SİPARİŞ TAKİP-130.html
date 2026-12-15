@@ -10395,8 +10395,8 @@ function aramaTopla(pc){
     let bitti=false, tm=null;
     const bit=function(){ if(bitti) return; bitti=true; clearTimeout(tm); pc.removeEventListener("icegatheringstatechange",ch); pc.removeEventListener("icecandidate",ic); ok(); };
     const ch=function(){ if(pc.iceGatheringState==="complete") bit(); };
-    const ic=function(e){ if(!e.candidate) return bit(); if(/ typ (srflx|relay) /.test(e.candidate.candidate)) setTimeout(bit,180); };
-    pc.addEventListener("icegatheringstatechange",ch); pc.addEventListener("icecandidate",ic); tm=setTimeout(bit,1600);
+    const ic=function(e){ if(!e.candidate) return bit(); const c=e.candidate.candidate; if(/ typ relay /.test(c)) setTimeout(bit,150); else if(!_iceTurn&&/ typ srflx /.test(c)) setTimeout(bit,180); };
+    pc.addEventListener("icegatheringstatechange",ch); pc.addEventListener("icecandidate",ic); tm=setTimeout(bit,_iceTurn?3000:1600);
   });
 }
 function aramaIzinMetni(e,on){
@@ -10413,6 +10413,17 @@ async function aramaMedya(video,dusuk){
   catch(e){ if(video&&/Overconstrained|NotReadable/i.test(e.name||"")) return await navigator.mediaDevices.getUserMedia({audio:true,video:true}); throw e; }
 }
 const ARAMA_ICE2=ARAMA_ICE;
+// TURN (aktarma) sunucuları: mobil veride/kısıtlı ağlarda aramanın bağlanması için gerekli.
+// Yönetici Supabase te sistem_ayar.ice_sunucular anahtarına yazar; uygulama 10 dakikada bir okur.
+let _iceTurn=false,_iceZ=0;
+async function aramaIceYukle(){
+  try{ const v=await aramaOku("ice_sunucular"); if(!Array.isArray(v)||!v.length) return;
+    const stun=ARAMA_ICE.iceServers.filter(function(x){ return /^stun:/.test(String(x.urls)); });
+    ARAMA_ICE.iceServers.length=0; stun.concat(v).forEach(function(x){ ARAMA_ICE.iceServers.push(x); });
+    _iceTurn=v.some(function(x){ return /^turns?:/.test(String([].concat(x.urls)[0])); });
+  }catch(e){}
+}
+setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 function aramaPc(c){
   const pc=new RTCPeerConnection(ARAMA_ICE2); c.pc=pc; c.uzak=new MediaStream();
   pc.ontrack=function(e){
