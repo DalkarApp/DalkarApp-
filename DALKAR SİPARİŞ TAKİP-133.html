@@ -10425,7 +10425,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="132";
+const DK_SURUM="133";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -10741,7 +10741,13 @@ function msgTabsGuncelle(){
 setInterval(msgTabsGuncelle,600);
 // bir sohbet açılınca Mesajlar sekmesine dön
 const chatThreadAcV85=chatThreadAc;
-chatThreadAc=function(){ MSGTAB="mesajlar"; return chatThreadAcV85.apply(this,arguments); };
+chatThreadAc=function(){ MSGTAB="mesajlar"; const r=chatThreadAcV85.apply(this,arguments); try{ msgTabsGuncelle(); }catch(e){} return r; };
+// sohbet ekranı her değiştiğinde alt çubuğu hemen güncelle (beklemeden kaybolsun/görünsün)
+(function(){ const f=function(){ try{ msgTabsGuncelle(); }catch(e){} };
+  const sar=function(ad){ const o=window[ad]; if(typeof o!=="function") return; window[ad]=function(){ const r=o.apply(this,arguments); f(); if(r&&r.then) r.then(f,f); return r; }; };
+  ["chatAc","chatCiz","chatGeri","chatKapat"].forEach(sar);
+  document.addEventListener("click",function(){ setTimeout(f,0); },true);
+})();
 // ════════ 4) TESLİMAT KANITI: durum + not + fotoğraf + ses ════════
 let KN=null, _knRec=null;
 function fotoSikistir(f,max,q,cb){

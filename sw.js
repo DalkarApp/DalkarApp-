@@ -14,7 +14,12 @@ self.addEventListener("push", function (e) {
   var arama = !!d.arama;                         // gelen arama: tek, ekranda kalan, uzun titreşimli bildirim
   var grupla = tag.indexOf("m-") === 0 && !arama;
 
-  e.waitUntil(self.registration.getNotifications({ tag: tag }).catch(function () { return []; }).then(function (eskiler) {
+  // Uygulama şu an ekranda açıksa bildirim gösterme: mesaj/arama zaten uygulamanın içinde görünür
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(function () { return []; }).then(function (l) {
+    if (l.some(function (c) { return c.visibilityState === "visible"; })) return null;
+    return self.registration.getNotifications({ tag: tag }).catch(function () { return []; }).then(function (eskiler) { return eskiler; });
+  }).then(function (eskiler) {
+    if (eskiler === null) return;
     var satirlar = [];
     if (grupla) {
       var tekrar = false;
