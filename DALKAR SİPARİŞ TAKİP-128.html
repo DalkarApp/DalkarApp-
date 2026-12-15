@@ -10028,7 +10028,7 @@ aramaTemizle=function(c){
 const chatBildirimToastV83=chatBildirimToast;
 chatBildirimToast=function(m){
   chatBildirimToastV83.apply(this,arguments);
-  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"){ const bas=m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"), opt={body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"dalkar-"+m.id,renotify:true,vibrate:[200,100,200],icon:"/logo-192.png",badge:"/badge-96.png",data:{url:location.href.split("#")[0]}};
+  try{ if(document.hidden&&window.Notification&&Notification.permission==="granted"&&pushDurum()!=="acik"){ const bas=m.gonderen==="sys"?"Sistem":(m.gonderen_adi||"Yeni mesaj"), opt={body:String(chatOnizle(m.metin)||"").slice(0,140),tag:"m-"+(m.gonderen||"x"),renotify:true,vibrate:[250,120,250],icon:"/logo-192.png",badge:"/badge-96.png",data:{url:"/"}};
     const eskiYol=function(){ try{ const n=new Notification(bas,opt); n.onclick=function(){ window.focus(); n.close(); }; }catch(x){} };
     if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if(r) r.showNotification(bas,opt); else eskiYol(); }).catch(eskiYol); else eskiYol(); } }catch(e){}
 };
@@ -12325,6 +12325,9 @@ doLogout=async function(){
   return doLogoutV104.apply(this,arguments);
 };
 
+// Uygulama ekrana gelince bildirim çubuğundaki DALKAR bildirimlerini temizle (WhatsApp gibi)
+(function(){ const t=function(){ try{ if(!document.hidden&&navigator.serviceWorker&&navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage("bildirimleri-temizle"); }catch(e){} };
+  document.addEventListener("visibilitychange",t); window.addEventListener("focus",t); setTimeout(t,1500); })();
 // ═══ v106: Ayarlar'a bildirim aç/kapa düğmesi (tüm roller) ═══
 (function(){ const st=document.createElement("style"); st.textContent=
  ".pb-row{display:flex;align-items:center;gap:14px}.pb-row .pb-t{flex:1;min-width:0}"
