@@ -10424,6 +10424,26 @@ async function aramaIceYukle(){
   }catch(e){}
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
+// ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
+const DK_SURUM="132";
+let _surumZ=0;
+async function surumKontrol(zorla){
+  if(!/^https?:/.test(location.protocol)) return;
+  if(!zorla&&Date.now()-_surumZ<120000) return; _surumZ=Date.now();
+  try{
+    const r=await fetch("/surum.txt?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+    const v=(await r.text()).trim(); if(!/^\d+$/.test(v)||v===DK_SURUM) return;
+    const mesgul=(typeof aramaAktif!=="undefined"&&aramaAktif)||(typeof KONF!=="undefined"&&KONF)||(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&document.activeElement.value);
+    if(mesgul){ _surumZ=Date.now()-90000; return; }
+    let son={}; try{ son=JSON.parse(sessionStorage.getItem("dk_surum_yenile")||"{}"); }catch(e){}
+    if(son.v===v&&Date.now()-son.z<600000) return;   // aynı sürüm için 10 dk içinde ikinci kez yenileme (döngü olmasın)
+    try{ sessionStorage.setItem("dk_surum_yenile",JSON.stringify({v:v,z:Date.now()})); }catch(e){}
+    try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(reg) await reg.update(); }catch(e){}
+    location.reload();
+  }catch(e){}
+}
+document.addEventListener("visibilitychange",function(){ if(!document.hidden) surumKontrol(true); });
+setInterval(function(){ surumKontrol(false); },60000); setTimeout(function(){ surumKontrol(true); },3000);
 // ── Arama günlüğü: son aramaların adımları (Ayarlar → Arama testi'nde görünür) ──
 function aLog(m){ try{ const l=JSON.parse(localStorage.getItem("dalkar_arama_log")||"[]"); const d=new Date(); l.push(String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0")+" "+m); localStorage.setItem("dalkar_arama_log",JSON.stringify(l.slice(-60))); }catch(e){} }
 const aramaPcV131=aramaPc;
