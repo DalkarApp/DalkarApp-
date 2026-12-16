@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="145";
+const DK_SURUM="146";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12443,6 +12443,18 @@ async function pushKaydet(izinIste){
     return true;
   }catch(e){ pushTeshis("hata",String((e&&(e.name+": "+e.message))||e)); return false; }
 }
+let _pushApkSoruldu=0;
+function pushApkMi(){ try{ return localStorage.getItem("dalkar_apk")==="2"||/^android-app:\/\/com\.dalkardemircelik\.app/.test(document.referrer||""); }catch(e){ return false; } }
+function pushApkIzin(){
+  try{
+    const r=Notification.requestPermission();
+    Promise.resolve(r).then(function(p){ if(p==="granted") pushKaydet(false); else pushTeshis("apk-"+p,""); }).catch(function(e){ pushTeshis("hata","apk izin: "+String(e&&e.message||e)); });
+  }catch(e){ pushTeshis("hata","apk izin: "+String(e&&e.message||e)); }
+}
+// dokunmadan izin alınamadıysa ilk dokunuşta yeniden dene
+document.addEventListener("pointerdown",function(){
+  try{ if(window.Notification&&Notification.permission==="default"&&pushApkMi()&&!pushKapaliMi()&&chatKim()&&_pushApkSoruldu<2){ _pushApkSoruldu=2; pushApkIzin(); } }catch(e){}
+},true);
 // v145: bildirim kaydı olmayan telefonların nedenini sunucuya yaz (yönetici görebilsin) — her açılışta en fazla bir kez
 const _pushTeshisY={};
 function pushTeshis(d,hata){
@@ -12468,6 +12480,8 @@ setInterval(function(){
     const k=chatKim(); if(!k){ const b=ge("push-bar"); if(b) b.remove(); return; }
     if(pushDestek()){
       if(Notification.permission==="granted"){ const ak="push:"+k.key; if(pushKey.indexOf(ak+":")!==0){ pushKey=ak+":"; Promise.resolve(pushKaydet(false)).then(function(ok){ if(!ok) setTimeout(function(){ if(pushKey===ak+":") pushKey=""; },120000); }); } return; }
+      // v146: Android uygulamasında (APK) izin telefonda verildi ama site "sorulmadı" görüyor → izni uygulamadan al (pencere çıkmaz), kaydı oluştur
+      if(Notification.permission==="default"&&pushApkMi()&&!pushKapaliMi()&&!_pushApkSoruldu){ _pushApkSoruldu=1; pushApkIzin(); return; }
       pushTeshis(Notification.permission,"");
       if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler bu telefonda kapalı; mesaj ve aramaları kaçırırsınız. Açmak için: <b>Ayarlar → Uygulamalar → DALKAR → Bildirimler</b> → açık yapın.",false); return; }
       if(Notification.permission==="default"&&!pushKapaliMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>3*86400000) pushBarGoster("Mesaj, onay ve arama bildirimlerini telefonunuza alın.",true); }
