@@ -71,6 +71,9 @@ public class KurulumActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         pr = getSharedPreferences("dalkar", MODE_PRIVATE);
+        cokmeKaydiKur();
+        String hata = pr.getString("son_hata", null);
+        if (hata != null) { hataGoster(hata); return; }
         Kanallar.olustur(this);
         adimlariKur();
         boolean yapildi = pr.getBoolean("kurulum", false);
@@ -86,6 +89,49 @@ public class KurulumActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (gosteriliyor) ciz(); // ayarlardan dönünce durum yenilenir
+    }
+
+    // ───────────────────────── çökme kaydı ─────────────────────────
+    private static boolean kayitKuruldu = false;
+
+    /** Uygulama çökerse hatayı saklar; bir sonraki açılışta ekranda gösterilir. */
+    private void cokmeKaydiKur() {
+        if (kayitKuruldu) return;
+        kayitKuruldu = true;
+        final SharedPreferences p = pr;
+        final Thread.UncaughtExceptionHandler onceki = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(sw));
+                String metin = "Sürüm " + BuildConfigBilgi.surum(this) + " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\n\n" + sw;
+                if (metin.length() > 6000) metin = metin.substring(0, 6000);
+                p.edit().putString("son_hata", metin).commit();
+            } catch (Throwable ignored) {}
+            if (onceki != null) onceki.uncaughtException(t, e);
+        });
+    }
+
+    private void hataGoster(String hata) {
+        ScrollView kay = new ScrollView(this);
+        kay.setBackgroundColor(ARKA);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(18), dp(40), dp(18), dp(30));
+        l.addView(yazi("Uygulama beklenmedik şekilde kapandı", 19, KIRMIZI, true));
+        l.addView(yazi("Bu ekranın görüntüsünü alıp yöneticiye gönderin, sonra Tekrar dene'ye basın.", 13.5f, IKINCIL, false), lp(-1, -2, 10));
+        TextView t = new TextView(this);
+        t.setText(hata); t.setTextSize(10.5f); t.setTextColor(0xFFC6CBD3); t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        t.setBackground(sekil(KART, 10, 1, CIZGI));
+        t.setPadding(dp(12), dp(12), dp(12), dp(12));
+        l.addView(t, lp(-1, -2, 16));
+        l.addView(dugme("Tekrar dene", MAVI, Color.WHITE, v -> {
+            pr.edit().remove("son_hata").commit();
+            recreate();
+        }), lp(-2, -2, 18));
+        kay.addView(l);
+        setContentView(kay);
     }
 
     // ───────────────────────── adımlar ─────────────────────────

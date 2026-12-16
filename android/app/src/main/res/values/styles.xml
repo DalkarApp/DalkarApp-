@@ -5,4 +5,16 @@
         <item name="android:statusBarColor">@color/arka</item>
         <item name="android:navigationBarColor">@color/arka</item>
     </style>
+    <!-- androidbrowserhelper ekranları AppCompat teması ister -->
+    <style name="TemaSite" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/arka</item>
+        <item name="android:statusBarColor">@color/arka</item>
+        <item name="android:navigationBarColor">@color/arka</item>
+    </style>
+    <style name="TemaSaydam" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
