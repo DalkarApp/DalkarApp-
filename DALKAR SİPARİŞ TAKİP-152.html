@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="151";
+const DK_SURUM="152";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12466,6 +12466,25 @@ function pushTeshis(d,hata){
       sw:"serviceWorker" in navigator,pm:"PushManager" in window,kip:(function(){ try{ return matchMedia("(display-mode: standalone)").matches?"standalone":(matchMedia("(display-mode: minimal-ui)").matches?"minimal-ui":"browser"); }catch(e){ return "?"; } })(),ref:String(document.referrer||"").slice(0,80),cihaz:(function(){ try{ return localStorage.getItem("dalkar_cihaz")||""; }catch(e){ return ""; } })(),ua:String(navigator.userAgent||"").slice(0,180)}));
   }catch(e){}
 }
+// v152: APK'da bildirim yetkisi Chrome'un Digital Asset Links doğrulamasına bağlı. Bu telefondan o adrese erişim var mı? (en fazla 6 saatte bir, yalnızca APK'da, teşhis amaçlı)
+async function dalTeshis(){
+  try{
+    if(!pushApkMi()) return;
+    const k=chatKim(); if(!k) return;
+    let son=0; try{ son=Number(localStorage.getItem("dalkar_dal_t")||0); }catch(e){}
+    if(Date.now()-son<21600000) return;
+    try{ localStorage.setItem("dalkar_dal_t",String(Date.now())); }catch(e){}
+    const dene=async function(url){
+      const t0=Date.now(); const ctl=(typeof AbortController!=="undefined")?new AbortController():null;
+      const zm=setTimeout(function(){ try{ if(ctl) ctl.abort(); }catch(e){} },10000);
+      try{ await fetch(url,{mode:"no-cors",cache:"no-store",signal:ctl?ctl.signal:undefined}); clearTimeout(zm); return "ok "+(Date.now()-t0)+"ms"; }
+      catch(e){ clearTimeout(zm); return "hata "+String((e&&e.name)||"?")+" "+(Date.now()-t0)+"ms"; }
+    };
+    const dal=await dene("https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https%3A%2F%2Fdalkarapp.vercel.app&relation=delegate_permission%2Fcommon.handle_all_urls");
+    await ayarYaz("dal:"+k.key,JSON.stringify({z:new Date().toISOString(),dal:dal,surum:DK_SURUM,ua:String(navigator.userAgent||"").slice(0,120)}));
+  }catch(e){}
+}
+setTimeout(function(){ try{ dalTeshis(); }catch(e){} },9000);
 function pushBarKapat(){ const b=ge("push-bar"); if(b) b.remove(); try{ localStorage.setItem("dalkar_push_gizle",String(Date.now())); }catch(e){} }
 async function pushBarAc(){ const ok=await pushKaydet(true); const b=ge("push-bar"); if(b) b.remove(); toast(ok?"Bildirimler açıldı":"Bildirim izni verilmedi","success"); }
 // v151: izin Chrome'da kapalıysa telefon ayarı değil, Chrome'daki site izni düzeltir
