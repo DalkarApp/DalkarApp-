@@ -73,7 +73,7 @@ async function isle(p) {
     : p.tablo === "mesajlar"
     ? { title: kisa(r.gonderen_adi, 60) || "DALKAR", body: kisa(onizle(r.metin)) || "Yeni mesaj", tag: "m-" + (/^g(rp)?:/.test(r.alici || "") ? r.alici : (r.gonderen || "x")), id: r.id || null, url: "/",
         cagri: cagri ? { video: cagri[1] === "vid", cevapsiz: cagri[2] === "cevapsiz" } : undefined, kisi: r.gonderen || "" }
-    : { title: kisa(r.baslik, 60) || "DALKAR", body: kisa(r.mesaj) || "Yeni bildirim", tag: "b-" + (r.id || Date.now()), url: "/" };
+    : { title: kisa(r.baslik, 60) || "DALKAR", body: kisa(r.tur === "mesaj" ? r.mesaj : String(r.mesaj || "").split("|")[0]) || "Yeni bildirim", tag: "b-" + (r.id || Date.now()), url: "/" };
   const sonuc = await Promise.all(liste.map(async (x) => {
     try { return { anahtar: x.anahtar, durum: await pushGonder(x.s, veri, v) }; }
     catch (e) { return { anahtar: x.anahtar, durum: -1 }; }

@@ -2369,7 +2369,7 @@ async function otomatikKontrol(zorla){
       dbGet("siparisler","?select=id,siparis_no,musteri_adi,fiyat,odeme_durumu,odeme_yontemi,teslim_durumu,siparis_tarihi,teslim_tarihi,satici_id,satici_adi"),
       dbGet("urunler","?select=id,ad,miktar,birim,kritik_seviye"),
       dbGet("kullanicilar","?select=id,ad_soyad,rol,durum"),
-      dbGet("bildirimler","?tur=in.(odeme_uyari,stok_uyari,teslim_uyari)&select=alici_id,mesaj,olusturuldu&order=olusturuldu.desc&limit=1000")
+      dbGet("bildirimler","?tur=in.(odeme_uyari,stok_uyari,teslim_uyari)&select=id,alici_id,tur,okundu,gonderen_id,mesaj,olusturuldu&order=olusturuldu.desc&limit=1000")
     ]);
     const sip=veri[0]||[], urun=veri[1]||[], kul=veri[2]||[], uy=veri[3]||[];
     const GUN=24*60*60*1000, simdi=Date.now(), bugun=yerelTarih(new Date());
@@ -2404,13 +2404,36 @@ async function otomatikKontrol(zorla){
     const kademeli=async function(k){
       const aS="|"+k.kimlik+"|K:S", aY="|"+k.kimlik+"|K:Y";
       const saticiVar=!!aktifKul[k.saticiId];
-      if(saticiVar && simdi-sonZaman(k.saticiId,aS)>=GUN) await gonder(k.saticiId,k.tur,k.baslikS,k.metinS,aS);
+      if(saticiVar && simdi-sonZaman(k.saticiId,aS)>=GUN) kuyrukEkle(k.saticiId,k.tur,k.metinS,aS);
       const ilk=ilkZaman(aS);
       if(!saticiVar || (ilk && simdi-ilk>=GUN)){
         for(const y of yoneticiler){
           if(y.id===k.saticiId) continue;
-          if(simdi-sonZaman(y.id,aY)>=GUN) await gonder(y.id,k.tur,k.baslikY,k.metinY,aY);
+          if(simdi-sonZaman(y.id,aY)>=GUN) kuyrukEkle(y.id,k.tur,k.metinY,aY);
         }
+      }
+    };
+    // v138: aynı kişiye giden ödeme/teslim uyarıları tek bildirimde toplanır,
+    // önceki okunmamış aynı tür uyarı silinir (bildirimler birikmesin)
+    const kuyruk={};
+    const kuyrukEkle=function(aliciId,tur,metin,anahtar){
+      const k=aliciId+"|"+tur; (kuyruk[k]=kuyruk[k]||{aliciId:aliciId,tur:tur,l:[]}).l.push({metin:metin,anahtar:anahtar});
+    };
+    const kuyrukGonder=async function(){
+      for(const k in kuyruk){
+        const g=kuyruk[k], n=g.l.length;
+        const odeme=g.tur==="odeme_uyari";
+        const baslik=n===1 ? (odeme?"⚠️ Ödeme Alınmadı":"🚚 Teslim Gecikti")
+          : (odeme?"⚠️ "+n+" siparişte ödeme alınmadı":"🚚 "+n+" siparişin teslimi gecikti");
+        const metin=n===1 ? g.l[0].metin : g.l.map(function(x){ return "• "+x.metin; }).join("\n");
+        const anahtar=g.l.map(function(x){ return x.anahtar; }).join("");
+        const sil=uy.filter(function(a){
+          if(!a.id||a.alici_id!==g.aliciId||a.tur!==g.tur||a.okundu||a.gonderen_id) return false;
+          const ks=(a.mesaj||"").match(/\|[OT]ID:[^|]+\|K:[SY]/g)||[];
+          return ks.length>0 && ks.every(function(x){ return anahtar.indexOf(x)>=0; });
+        }).map(function(a){ return a.id; });
+        if(sil.length){ try{ await api("DELETE","bildirimler","?id=in.("+sil.join(",")+")"); }catch(e){} }
+        await gonder(g.aliciId,g.tur,baslik,metin,anahtar);
       }
     };
 
@@ -2428,7 +2451,7 @@ async function otomatikKontrol(zorla){
         baslikS:"⚠️ Ödeme Alınmadı",
         metinS:(o.musteri_adi||"")+" ("+(o.siparis_no||"")+") siparişinde "+(kismi?"ödeme tamamlanmadı (kısmi ödeme var)":tutar+" ödeme hâlâ alınmadı")+". Müşteriyle görüşüp tahsilat yapın.",
         baslikY:"⚠️ Ödeme Takipte",
-        metinY:(o.satici_adi||"Satıcı")+" satıcısı "+(o.musteri_adi||"")+" müşterisinin ödemesini hâlâ almadı ("+(o.siparis_no||"")+", "+tutar+")."
+        metinY:(o.satici_adi?o.satici_adi+" satıcısı "+(o.musteri_adi||"")+" müşterisinin ödemesini hâlâ almadı":(o.musteri_adi||"")+" müşterisinin ödemesi hâlâ alınmadı")+" ("+(o.siparis_no||"")+", "+tutar+")."
       });
     }
 
@@ -2441,9 +2464,11 @@ async function otomatikKontrol(zorla){
         baslikS:"🚚 Teslim Gecikti",
         metinS:(o.musteri_adi||"")+" ("+(o.siparis_no||"")+") siparişinin teslim tarihi ("+o.teslim_tarihi+") geçti, henüz teslim edilmedi.",
         baslikY:"🚚 Teslim Gecikti",
-        metinY:(o.satici_adi||"Satıcı")+" satıcısının "+(o.musteri_adi||"")+" siparişi ("+(o.siparis_no||"")+") teslim tarihi ("+o.teslim_tarihi+") geçmesine rağmen teslim edilmedi."
+        metinY:(o.satici_adi?o.satici_adi+" satıcısının ":"")+(o.musteri_adi||"")+" siparişi ("+(o.siparis_no||"")+") teslim tarihi ("+o.teslim_tarihi+") geçmesine rağmen teslim edilmedi."
       });
     }
+
+    await kuyrukGonder();
 
     // 3) Kritik stok: önce tüm satıcılara, sonra yöneticilere (tek özet mesaj)
     const kritikler=urun.filter(function(p){ return p.kritik_seviye>0&&(p.miktar||0)<=p.kritik_seviye; });
@@ -5176,6 +5201,7 @@ function renderUsers(){
         ${kisiBilgiSatiri(u)}
         <div style="font-size:11px;color:#9aa3b0;margin-top:2px">🔑 Giriş kodu: <b style="color:#c6973d;letter-spacing:1px">${u.giris_kodu?esc(u.giris_kodu):"—"}</b></div>
         ${kkSatir(u)}
+        ${typeof pushSatir==="function"?pushSatir(u):""}
       </div>
       <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0">
         ${!isAnaYonetici(u)?`<button onclick="openAktivite('${u.id}')" style="padding:5px 10px;background:#262b35;border:none;border-radius:6px;color:#7fa8c9;font-size:11px;font-weight:700">📊 Geçmiş</button>`:""}
@@ -10444,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="137";
+const DK_SURUM="138";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12430,6 +12456,7 @@ setInterval(function(){
     const k=chatKim(); if(!k){ const b=ge("push-bar"); if(b) b.remove(); return; }
     if(pushDestek()){
       if(Notification.permission==="granted"){ const ak="push:"+k.key; if(pushKey.indexOf(ak+":")!==0){ pushKey=ak+":"; pushKaydet(false); } return; }
+      if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler bu telefonda kapalı; mesaj ve aramaları kaçırırsınız. Açmak için: <b>Ayarlar → Uygulamalar → DALKAR → Bildirimler</b> → açık yapın.",false); return; }
       if(Notification.permission==="default"&&!pushKapaliMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>3*86400000) pushBarGoster("Mesaj, onay ve arama bildirimlerini telefonunuza alın.",true); }
     } else if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone){
       let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>7*86400000) pushBarGoster("Bildirim için Safari'de Paylaş → Ana Ekrana Ekle ile kurup oradan açın.",false);
@@ -13533,6 +13560,31 @@ if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",f
     });
   };
 })();
+
+// ═══ v138: yönetici kimin bildirimi açık görür, kapalı olana hatırlatma gönderir ═══
+let PUSH_ACIK=null, pushAcikZ=0;
+function pushAcikYukle(){
+  if(Date.now()-pushAcikZ<60000) return; pushAcikZ=Date.now();
+  dbGet("sistem_ayar","?anahtar=like.push:k:*&select=anahtar").then(function(r){
+    const y=new Set(); (r||[]).forEach(function(x){ const m=/^push:k:([^:]+)/.exec(x.anahtar||""); if(m) y.add(m[1]); });
+    const eski=PUSH_ACIK?[...PUSH_ACIK].sort().join():null; PUSH_ACIK=y;
+    if(eski!==[...y].sort().join()&&window._aktifSayfa==="panel"&&typeof renderUsers==="function") renderUsers();
+  }).catch(function(){});
+}
+function pushSatir(u){
+  if(!ME||ME.rol!=="yonetici") return "";
+  pushAcikYukle(); if(!PUSH_ACIK) return "";
+  if(PUSH_ACIK.has(u.id)) return '<div style="font-size:11px;color:#5fbd8e;margin-top:2px">🔔 Bildirimler açık</div>';
+  return '<div style="font-size:11px;color:#c17d49;margin-top:2px">🔕 Bildirimler kapalı · <span onclick="pushHatirlat(\''+u.id+'\')" style="color:#7fa8c9;text-decoration:underline;cursor:pointer">Açmasını iste</span></div>';
+}
+async function pushHatirlat(id){
+  const u=users.find(function(x){ return x.id===id; }); if(!u) return;
+  try{
+    await dbPost("bildirimler",{tur:"sistem",gonderen_id:ME.id,gonderen_adi:ME.ad_soyad,alici_id:id,baslik:"🔔 Bildirimleri açın",
+      mesaj:"Mesaj, arama ve onayları kaçırmamak için bildirimleri açın. Uygulamanın üstünde çıkan \"Aç\" düğmesine basıp izin verin. Çıkmıyorsa: Ayarlar → Uygulamalar → DALKAR → Bildirimler → açık.",okundu:false});
+    toast(u.ad_soyad+" kişisine hatırlatma gönderildi.","success");
+  }catch(e){ toast("Gönderilemedi: "+e.message,"error"); }
+}
 </script>
 </body>
 </html>
