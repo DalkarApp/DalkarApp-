@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dalkardemircelik.app",
+      "sha256_cert_fingerprints": [
+        "0B:73:EB:72:6D:49:B0:77:F5:62:4E:32:E8:30:E6:43:2F:53:47:BB:04:34:74:0F:F3:BE:87:7E:B0:DD:F5:0F"
+      ]
+    }
+  }
+]

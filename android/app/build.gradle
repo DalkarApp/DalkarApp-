@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+def surumKodu = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 100
+
+android {
+    namespace 'com.dalkardemircelik.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.dalkardemircelik.app"
+        minSdk 23
+        targetSdk 35
+        versionCode surumKodu
+        versionName "2.0." + surumKodu
+        manifestPlaceholders = [ hostName: "dalkarapp.vercel.app", defaultUrl: "https://dalkarapp.vercel.app/?kaynak=apk2" ]
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("DALKAR_JKS") ?: "dalkar.jks")
+            storePassword System.getenv("DALKAR_KEY_PASS")
+            keyAlias "dalkar"
+            keyPassword System.getenv("DALKAR_KEY_PASS")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("DALKAR_KEY_PASS") ? signingConfigs.release : null
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.1'
+}

@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="142";
+const DK_SURUM="143";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -13592,24 +13592,12 @@ async function pushHatirlat(id){
   const IZINLER=[
     {k:"bildirim",ad:"Bildirim",renk:"#2c5a96",ik:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
      ac:"Mesaj, arama, onay ve ödeme uyarılarını uygulama kapalıyken de alabilmeniz için bildirim izni gereklidir."},
-    {k:"kayan",ad:"Kayan bildirimler",onay:1,renk:"#2c5a96",ik:'<rect x="5" y="2" width="14" height="20" rx="2.5"/><rect x="7.5" y="5" width="9" height="4" rx="1.2"/><path d="M11 18h2"/>',
-     ac:"Mesaj ve aramaların ekranın üstünde açılır pencere olarak görünmesi için kayan bildirimleri açın.",
-     yol:["Ayarlar","Uygulamalar","Uygulamaları yönet","DALKAR","Bildirimler","Kayan bildirimler: açık"]},
     {k:"mikrofon",ad:"Mikrofon",renk:"#3f9468",ik:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/>',
      ac:"Sesli ve görüntülü arama yapabilmeniz ve sesli mesaj gönderebilmeniz için mikrofon izni gereklidir."},
     {k:"kamera",ad:"Kamera",renk:"#b8872e",ik:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
      ac:"Görüntülü arama yapabilmeniz ve uygulama içinden fotoğraf çekebilmeniz için kamera izni gereklidir."},
     {k:"konum",ad:"Konum",renk:"#c15a5a",ik:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
-     ac:"Sohbette konumunuzu paylaşabilmeniz için konum izni gereklidir."},
-    {k:"kilit",ad:"Kilit ekranında görüntüle",onay:1,renk:"#7a5cc4",ik:'<rect x="4" y="11" width="16" height="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-     ac:"Telefon kilitliyken gelen aramanın ekranda açılabilmesi için bu izni açın.",
-     yol:["Ayarlar","Uygulamalar","Uygulamaları yönet","DALKAR","Diğer izinler","Kilit ekranında görüntüle: izin ver"]},
-    {k:"pencere",ad:"Arka planda yeni pencereler",onay:1,renk:"#3f9468",ik:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/>',
-     ac:"Uygulama arka plandayken aramanın ve bildirimlerin açılabilmesi için bu izni açın.",
-     yol:["Ayarlar","Uygulamalar","Uygulamaları yönet","DALKAR","Diğer izinler","Arka planda çalışırken yeni pencereler açın: izin ver"]},
-    {k:"kisayol",ad:"Ana ekran kısayolları",onay:1,renk:"#b8872e",ik:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-     ac:"Uygulama simgesinin ana ekranda kalması ve okunmamış sayının görünmesi için bu izni açın.",
-     yol:["Ayarlar","Uygulamalar","Uygulamaları yönet","DALKAR","Diğer izinler","Ana ekran kısayolları: izin ver"]}
+     ac:"Sohbette konumunuzu paylaşabilmeniz için konum izni gereklidir."}
   ];
   const ANDROID=/Android/i.test(navigator.userAgent);
   for(let j=IZINLER.length-1;j>=0;j--) if(IZINLER[j].onay&&!ANDROID) IZINLER.splice(j,1);
@@ -13748,6 +13736,8 @@ async function pushHatirlat(id){
   async function yenile(){ if(!el||mesgul) return; await hepsiniOku(); ciz(); }
   async function baslat(){
     let yapildi=false, eskiKurulum=false; try{ const v=localStorage.getItem(ANAHTAR); yapildi=v==="2"; eskiKurulum=v==="1"; }catch(e){}
+    // yeni Android uygulaması (APK 2) kendi kurulum ekranını gösterdi: burada karşılama yok, yalnızca eksik izinler
+    try{ if(/[?&]kaynak=apk2/.test(location.search)) localStorage.setItem("dalkar_apk","2"); if(localStorage.getItem("dalkar_apk")==="2"&&!yapildi) eskiKurulum=true; }catch(e){}
     await hepsiniOku();
     // v140'ta kurulumu bitirenler: karşılama olmadan yalnızca yeni eklenen/eksik adımlar bir kez gösterilir
     if(eskiKurulum){
