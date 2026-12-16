@@ -22,11 +22,37 @@ function b64(buf) {
   return btoa(s);
 }
 function renk(t) { var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 360; return "hsl(" + h + ",45%,42%)"; }
+// Fotoğraf önbellekte yoksa ya da 6 saatten eskiyse uygulamayı açmadan sunucudan çekilir
+function zamanla(p, ms) { return Promise.race([p, new Promise(function (_, red) { setTimeout(function () { red(new Error("zaman")); }, ms); })]); }
+function fotoGetir(id) {
+  var u = "/av/" + encodeURIComponent(id);
+  return caches.open("dk-av").then(function (c) {
+    return c.match(u).then(function (eski) {
+      var z = eski ? +(eski.headers.get("x-z") || 0) : 0;
+      if (eski && Date.now() - z < 6 * 3600000) return eski.status === 204 ? null : eski.blob();
+      return c.match("/oturum").then(function (r) { return r ? r.json() : null; }).then(function (o) {
+        if (!o || !o.url || !o.key) throw new Error("oturum yok");
+        var h = { "apikey": o.key, "Authorization": "Bearer " + o.key };
+        if (o.tok) h["x-dalkar-oturum"] = o.tok;
+        return zamanla(fetch(o.url + "/rest/v1/fotograflar?kisi_id=eq." + encodeURIComponent(id) + "&select=veri", { headers: h }), 4000)
+          .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+          .then(function (l) {
+            var v = l && l[0] && l[0].veri;
+            if (!v || v.indexOf("data:image/") !== 0) { c.put(u, new Response(null, { status: 204, headers: { "x-z": String(Date.now()) } })); return null; }
+            return fetch(v).then(function (x) { return x.blob(); }).then(function (b) {
+              c.put(u, new Response(b, { headers: { "content-type": b.type || "image/jpeg", "x-z": String(Date.now()) } }));
+              return b;
+            });
+          });
+      }).catch(function () { return eski && eski.status !== 204 ? eski.blob() : null; });
+    });
+  }).catch(function () { return null; });
+}
 function avatarIkon(key, ad) {
   if (typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return Promise.resolve(null);
   var id = fotoId(key);
-  var foto = id && self.caches ? caches.open("dk-av").then(function (c) { return c.match("/av/" + encodeURIComponent(id)); })
-    .then(function (r) { return r ? r.blob().then(createImageBitmap) : null; }).catch(function () { return null; }) : Promise.resolve(null);
+  var foto = id && self.caches ? fotoGetir(id)
+    .then(function (b) { return b ? createImageBitmap(b) : null; }).catch(function () { return null; }) : Promise.resolve(null);
   return Promise.all([foto, logoAl()]).then(function (x) {
     var f = x[0], logo = x[1], S = 192, c = new OffscreenCanvas(S, S), g = c.getContext("2d");
     g.save(); g.beginPath(); g.arc(96, 96, 96, 0, Math.PI * 2); g.clip();

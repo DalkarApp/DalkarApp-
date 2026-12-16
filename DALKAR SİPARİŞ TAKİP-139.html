@@ -9603,8 +9603,8 @@ function avOnbellekYaz(ids){
   caches.open("dk-av").then(function(c){
     ids.forEach(function(id){
       const u="/av/"+encodeURIComponent(id), v=_fotoOnbellek[id];
-      if(!v){ c.delete(u).catch(function(){}); return; }
-      fetch(v).then(function(r){ return r.blob(); }).then(function(b){ return c.put(u,new Response(b,{headers:{"content-type":b.type||"image/jpeg"}})); }).catch(function(){});
+      if(!v||v.indexOf("data:image/")!==0){ c.put(u,new Response(null,{status:204,headers:{"x-z":String(Date.now())}})).catch(function(){}); return; }
+      fetch(v).then(function(r){ return r.blob(); }).then(function(b){ return c.put(u,new Response(b,{headers:{"content-type":b.type||"image/jpeg","x-z":String(Date.now())}})); }).catch(function(){});
     });
   }).catch(function(){});
 }
@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="138";
+const DK_SURUM="139";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
