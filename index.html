@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="141";
+const DK_SURUM="142";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -13722,6 +13722,11 @@ async function pushHatirlat(id){
       +"<div style='flex:1;display:flex;align-items:center;justify-content:center;padding:28px 26px 10px;overflow:auto'><div style='width:100%;max-width:380px;text-align:center'>"+orta+"</div></div>"
       +"<div style='display:flex;align-items:center;justify-content:space-between;padding:14px 20px calc(18px + env(safe-area-inset-bottom,0px))'>"+geri+"<div style='display:flex;gap:6px'>"+nokta+"</div>"+ileri+"</div>";
   }
+  function sonraki(){
+    if(sadeceEksik){ const e=eksikler(); const s=e.find(function(z){ return IZINLER.indexOf(z)+1>sayfa; }); sayfa=s?IZINLER.indexOf(s)+1:SON; }
+    else sayfa=Math.min(SON,sayfa+1);
+    ciz();
+  }
   async function tikla(ev){
     const b=ev.target.closest("button"); if(!b||mesgul) return;
     const a=b.getAttribute("data-a"), g=b.getAttribute("data-git");
@@ -13730,22 +13735,25 @@ async function pushHatirlat(id){
     if(a==="ileri"){
       // izin verilmemiş sayfada "İleri"ye basılırsa önce izin istenir
       if(sayfa>0&&sayfa<SON){ const z=IZINLER[sayfa-1]; if(!z.onay&&D[z.k]==="sor"||D[z.k]==="red"&&!denendi[z.k]){ denendi[z.k]=1; mesgul=true; ciz(); await iste(z.k); D[z.k]=await durum(z.k); mesgul=false; } }
-      if(sadeceEksik){ const e=eksikler(); const s=e.find(function(z){ return IZINLER.indexOf(z)+1>sayfa; }); sayfa=s?IZINLER.indexOf(s)+1:SON; }
-      else sayfa=Math.min(SON,sayfa+1);
-      ciz(); return;
+      sonraki(); return;
     }
-    if(a==="onay"){ const z=IZINLER[sayfa-1]; hafiza(z.k,"tamam"); D[z.k]="tamam"; ciz(); setTimeout(function(){ if(el&&sayfa<SON&&IZINLER[sayfa-1]===z){ sayfa++; ciz(); } },450); return; }
+    if(a==="onay"){ const z=IZINLER[sayfa-1]; hafiza(z.k,"tamam"); D[z.k]="tamam"; ciz(); setTimeout(function(){ if(el&&sayfa<SON&&IZINLER[sayfa-1]===z) sonraki(); },450); return; }
     if(a==="geri-al"){ const z=IZINLER[sayfa-1]; hafiza(z.k,""); D[z.k]="sor"; ciz(); return; }
     if(a==="iste"){ const z=IZINLER[sayfa-1]; denendi[z.k]=1; mesgul=true; ciz(); await iste(z.k); D[z.k]=await durum(z.k); mesgul=false; ciz(); return; }
     if(a==="bitir"){ await hepsiniOku(); if(eksikler().length){ ciz(); return; }
-      try{ localStorage.setItem(ANAHTAR,"1"); }catch(e){}
+      try{ localStorage.setItem(ANAHTAR,"2"); }catch(e){}
       el.style.opacity="0"; setTimeout(function(){ if(el){ el.remove(); el=null; } },250);
     }
   }
   async function yenile(){ if(!el||mesgul) return; await hepsiniOku(); ciz(); }
   async function baslat(){
-    let yapildi=false; try{ yapildi=localStorage.getItem(ANAHTAR)==="1"; }catch(e){}
+    let yapildi=false, eskiKurulum=false; try{ const v=localStorage.getItem(ANAHTAR); yapildi=v==="2"; eskiKurulum=v==="1"; }catch(e){}
     await hepsiniOku();
+    // v140'ta kurulumu bitirenler: karşılama olmadan yalnızca yeni eklenen/eksik adımlar bir kez gösterilir
+    if(eskiKurulum){
+      if(!eksikler().length){ try{ localStorage.setItem(ANAHTAR,"2"); }catch(e){} return; }
+      sadeceEksik=true; sayfa=IZINLER.indexOf(eksikler()[0])+1; return ac();
+    }
     if(yapildi){
       // kurulum bir kez bitti: sıfırlanan ("yalnızca bu sefer") ya da onaylanmış izinler yeniden sorulmaz; yalnızca kapatılan sistem izni sorulur
       const kapali=IZINLER.filter(function(z){ return !z.onay&&D[z.k]==="red"; });
@@ -13753,6 +13761,9 @@ async function pushHatirlat(id){
     }
     // kurulum daha önce yapıldıysa ama sonradan bir izin kapatıldıysa: karşılama atlanır, yalnızca eksik izinler istenir
     sadeceEksik=yapildi; sayfa=yapildi?IZINLER.indexOf(IZINLER.find(function(z){ return !z.onay&&D[z.k]==="red"; }))+1:0;
+    ac();
+  }
+  function ac(){
     el=document.createElement("div"); el.id="kurulum";
     el.style.cssText="position:fixed;inset:0;z-index:2147483000;background:radial-gradient(ellipse at 50% 0%,#2c5a961c,#0d1016 70%);background-color:#0d1016;display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-serif;transition:opacity .25s";
     el.addEventListener("click",tikla);
