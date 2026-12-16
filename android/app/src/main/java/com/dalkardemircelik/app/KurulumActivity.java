@@ -1,7 +1,6 @@
 package com.dalkardemircelik.app;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AppOpsManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -42,7 +41,7 @@ import java.util.List;
  * DalkarApp kurulum ekranı: her cihazda bir kez gösterilir. Tüm izinler gerçekten verilmeden
  * uygulama açılmaz. Daha sonra bir izin kapatılırsa yalnızca o adım yeniden sorulur.
  */
-public class KurulumActivity extends Activity {
+public class KurulumActivity extends LauncherActivity {
 
     private static final int ARKA = 0xFF0D1016, YAZI = 0xFFF2F3F5, IKINCIL = 0xFF9AA3B0, SOLUK = 0xFF5B6472,
             KART = 0xFF151A22, CIZGI = 0xFF262B35, MAVI = 0xFF2C5A96, YESIL = 0xFF5FBD8E, YESIL_ARKA = 0xFF1C3A29,
@@ -67,22 +66,32 @@ public class KurulumActivity extends Activity {
     private boolean sadeceEksik = false, gosteriliyor = false;
     private final Handler h = new Handler(Looper.getMainLooper());
 
+    private boolean hemenAc = false;
+
     @Override
     protected void onCreate(Bundle b) {
-        super.onCreate(b);
         pr = getSharedPreferences("dalkar", MODE_PRIVATE);
         cokmeKaydiKur();
         String hata = pr.getString("son_hata", null);
-        if (hata != null) { hataGoster(hata); return; }
         Kanallar.olustur(this);
         adimlariKur();
         boolean yapildi = pr.getBoolean("kurulum", false);
-        if (yapildi && eksikler().isEmpty()) { uygulamayiAc(); return; }
+        // kurulum tamam ve tüm izinler yerindeyse site doğrudan açılır (bu ekran görünmez)
+        hemenAc = hata == null && yapildi && eksikler().isEmpty();
+        super.onCreate(b);
+        if (hemenAc || isFinishing()) return;
+        if (hata != null) { hataGoster(hata); return; }
         sadeceEksik = yapildi;
         sayfa = yapildi ? adimlar.indexOf(eksikler().get(0)) + 1 : 0;
         arayuzKur();
         gosteriliyor = true;
         ciz();
+    }
+
+    /** LauncherActivity: kurulum gerekiyorsa site hemen açılmaz, "Uygulamayı aç" ile açılır. */
+    @Override
+    protected boolean shouldLaunchImmediately() {
+        return hemenAc;
     }
 
     @Override
@@ -359,11 +368,8 @@ public class KurulumActivity extends Activity {
 
     private void uygulamayiAc() {
         pr.edit().putBoolean("kurulum", true).apply();
-        Intent i = new Intent(this, LauncherActivity.class);
-        if (getIntent() != null && getIntent().getData() != null) i.setData(getIntent().getData());
-        startActivity(i);
-        overridePendingTransition(0, 0);
-        finish();
+        gosteriliyor = false;
+        launchTwa();
     }
 
     // ───────────────────────── arayüz ─────────────────────────
