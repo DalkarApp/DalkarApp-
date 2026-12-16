@@ -54,6 +54,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${hostName}" />
             </intent-filter>
+            <!-- site "Kurulumu tamamla" düğmesi: dalkar://kurulum -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dalkar" android:host="kurulum" />
+            </intent-filter>
         </activity>
 
         <!-- Gelen arama: kilit ekranında da tam ekran açılır (WhatsApp gibi) -->

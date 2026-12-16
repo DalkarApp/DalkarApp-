@@ -28,11 +28,15 @@ final class Kayit {
 
     private Kayit() {}
 
-    static String cihaz(Context c) {
+    static String kimlik(Context c) {
         SharedPreferences p = c.getSharedPreferences("dalkar", Context.MODE_PRIVATE);
         String id = p.getString("cihaz_id", null);
         if (id == null) { id = UUID.randomUUID().toString().substring(0, 8); p.edit().putString("cihaz_id", id).apply(); }
-        return Build.MANUFACTURER + " " + Build.MODEL + " #" + id;
+        return id;
+    }
+
+    static String cihaz(Context c) {
+        return Build.MANUFACTURER + " " + Build.MODEL + " #" + kimlik(c);
     }
 
     /** Telefonun o anki izin durumları. */
@@ -60,16 +64,51 @@ final class Kayit {
         return o;
     }
 
+    private static final Object KILIT = new Object();
+
     static void yaz(Context c, String olay, JSONObject veri) {
         final Context ac = c.getApplicationContext();
-        final String cihaz = cihaz(ac);
+        try {
+            JSONObject g = new JSONObject();
+            g.put("p_cihaz", cihaz(ac));
+            g.put("p_olay", olay);
+            JSONObject v = veri != null ? veri : new JSONObject();
+            v.put("an", System.currentTimeMillis());
+            g.put("p_veri", v);
+            synchronized (KILIT) {
+                SharedPreferences p = ac.getSharedPreferences("dalkar_kayit", Context.MODE_PRIVATE);
+                org.json.JSONArray k = new org.json.JSONArray(p.getString("kuyruk", "[]"));
+                k.put(g);
+                while (k.length() > 40) k.remove(0);
+                p.edit().putString("kuyruk", k.toString()).commit();
+            }
+        } catch (Throwable ignored) {}
+        gonder(ac);
+    }
+
+    /** Kuyruktaki kayıtları sırayla gönderir; gönderilemeyen kalır (internet/arka plan kısıtı), sonra yeniden denenir. */
+    static void gonder(Context c) {
+        final Context ac = c.getApplicationContext();
         new Thread(() -> {
-            HttpURLConnection h = null;
-            try {
-                JSONObject g = new JSONObject();
-                g.put("p_cihaz", cihaz);
-                g.put("p_olay", olay);
-                g.put("p_veri", veri != null ? veri : new JSONObject());
+            synchronized (KILIT) {
+                try {
+                    SharedPreferences p = ac.getSharedPreferences("dalkar_kayit", Context.MODE_PRIVATE);
+                    org.json.JSONArray k = new org.json.JSONArray(p.getString("kuyruk", "[]"));
+                    org.json.JSONArray kalan = new org.json.JSONArray();
+                    boolean koptu = false;
+                    for (int i = 0; i < k.length(); i++) {
+                        if (koptu || !postEt(k.getJSONObject(i))) { koptu = true; kalan.put(k.get(i)); }
+                    }
+                    p.edit().putString("kuyruk", kalan.toString()).commit();
+                } catch (Throwable ignored) {}
+            }
+        }).start();
+    }
+
+    private static boolean postEt(JSONObject g) {
+        HttpURLConnection h = null;
+        try {
+            {
                 h = (HttpURLConnection) new URL(URL_).openConnection();
                 h.setConnectTimeout(8000);
                 h.setReadTimeout(8000);
@@ -79,12 +118,14 @@ final class Kayit {
                 h.setRequestProperty("Authorization", "Bearer " + ANAHTAR);
                 h.setRequestProperty("Content-Type", "application/json");
                 try (OutputStream os = h.getOutputStream()) { os.write(g.toString().getBytes(StandardCharsets.UTF_8)); }
-                h.getResponseCode();
-            } catch (Throwable ignored) {
-            } finally {
-                if (h != null) h.disconnect();
+                int r = h.getResponseCode();
+                return r >= 200 && r < 300;
             }
-        }).start();
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (h != null) h.disconnect();
+        }
     }
 
     static void yaz(Context c, String olay) { yaz(c, olay, durum(c)); }

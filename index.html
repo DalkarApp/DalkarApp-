@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="147";
+const DK_SURUM="148";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12463,7 +12463,7 @@ function pushTeshis(d,hata){
     const izin=window.Notification?Notification.permission:"yok";
     const apk=(function(){ try{ return localStorage.getItem("dalkar_apk")||""; }catch(e){ return ""; } })();
     ayarYaz("pushdurum:"+k.key,JSON.stringify({z:new Date().toISOString(),d:d,izin:izin,hata:String(hata||"").slice(0,200),apk:apk,
-      sw:"serviceWorker" in navigator,pm:"PushManager" in window,ua:String(navigator.userAgent||"").slice(0,180)}));
+      sw:"serviceWorker" in navigator,pm:"PushManager" in window,cihaz:(function(){ try{ return localStorage.getItem("dalkar_cihaz")||""; }catch(e){ return ""; } })(),ua:String(navigator.userAgent||"").slice(0,180)}));
   }catch(e){}
 }
 function pushBarKapat(){ const b=ge("push-bar"); if(b) b.remove(); try{ localStorage.setItem("dalkar_push_gizle",String(Date.now())); }catch(e){} }
@@ -13530,7 +13530,7 @@ function swOturumYaz(){
   const tok=oturumAl(), kk=(typeof chatKim==="function"&&chatKim())||null, kim=kk?kk.key:"", iz=tok+"|"+kim; if(iz===_swOturum) return; _swOturum=iz;
   caches.open("dk-av").then(function(c){
     if(!tok) return c.delete("/oturum");
-    return c.put("/oturum",new Response(JSON.stringify({url:SB_URL,key:SB_KEY,tok:tok,kim:kim,tip:kk?kk.tip:""}),{headers:{"content-type":"application/json"}}));
+    return c.put("/oturum",new Response(JSON.stringify({url:SB_URL,key:SB_KEY,tok:tok,kim:kim,tip:kk?kk.tip:"",cihaz:(function(){ try{ return localStorage.getItem("dalkar_cihaz")||""; }catch(e){ return ""; } })()}),{headers:{"content-type":"application/json"}}));
   }).catch(function(){});
 }
 setInterval(swOturumYaz,15000); setTimeout(swOturumYaz,2000);
@@ -13869,6 +13869,31 @@ document.addEventListener("visibilitychange",function(){ if(!document.hidden) se
       document.body.appendChild(b);
     }).catch(function(){});
   },6000);
+})();
+
+// ═══ v148: Android uygulamasının kurulumu eksikse (ör. Xiaomi "Otomatik başlatma" kapalı) uyar ═══
+// Eksik kurulumda bildirimler uygulamaya ulaşamaz; Chrome kendisi "Spam olabilir" diye logosuz gösterir.
+(function(){
+  try{ const m=/[?&]cihaz=([0-9a-f]{8})/.exec(location.search); if(m) localStorage.setItem("dalkar_cihaz",m[1]); }catch(e){}
+  const AD={oto:"Otomatik başlatma",pil:"Pil kısıtlaması yok",ustte:"Diğer uygulamaların üzerinde göster",tamekran:"Tam ekran arama",
+    bildirim:"Bildirim izni",kayan:"Kayan bildirimler",kilit:"Kilit ekranında görüntüle",pencere:"Arka planda yeni pencereler",
+    kisayol:"Ana ekran kısayolları",mikrofon:"Mikrofon",kamera:"Kamera",konum:"Konum"};
+  let son=0;
+  async function denetle(){
+    let id=""; try{ id=localStorage.getItem("dalkar_cihaz")||""; }catch(e){}
+    if(!id||Date.now()-son<60000) return; son=Date.now();
+    let r=null; try{ r=await rpc("dk_cihaz_son",{p_kimlik:id}); }catch(e){ return; }
+    const eksik=String(r&&r.veri&&r.veri.eksik||"").split(/\s+/).filter(Boolean);
+    const b0=ge("kur-bar"); if(!eksik.length){ if(b0) b0.remove(); return; }
+    if(b0) return;
+    const b=document.createElement("div"); b.id="kur-bar";
+    b.style.cssText="position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;width:calc(100% - 24px);max-width:420px;background:#3a1c1c;border:1px solid #c15a5a;border-radius:14px;padding:12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:13px;color:#ffd6d6";
+    b.innerHTML="<div style='flex:1;line-height:1.4'><b style='color:#fff'>⚠️ Kurulum eksik — bildirim ve aramalar gelmez</b><br>Açılmayan: "+eksik.map(function(k){ return esc(AD[k]||k); }).join(", ")+"</div>"
+      +"<a href='intent://kurulum#Intent;scheme=dalkar;package=com.dalkardemircelik.app;end' style='background:#fff;color:#3a1c1c;border-radius:10px;padding:9px 12px;font-weight:800;text-decoration:none;white-space:nowrap'>Tamamla</a>";
+    document.body.appendChild(b);
+  }
+  setTimeout(denetle,7000);
+  document.addEventListener("visibilitychange",function(){ if(!document.hidden) setTimeout(denetle,3000); });
 })();
 </script>
 </body>

@@ -105,11 +105,14 @@ public class KurulumActivity extends LauncherActivity {
     @Override
     protected Uri getLaunchingUrl() {
         Uri u = super.getLaunchingUrl();
+        // dalkar://kurulum ile açıldıysa site adresi kullanılır
+        if (u == null || !"https".equals(u.getScheme())) u = Uri.parse("https://dalkarapp.vercel.app/?kaynak=apk2");
         try {
             long v = Build.VERSION.SDK_INT >= 28
                     ? getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode()
                     : getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-            return u.buildUpon().appendQueryParameter("apkv", String.valueOf(v)).build();
+            return u.buildUpon().appendQueryParameter("apkv", String.valueOf(v))
+                    .appendQueryParameter("cihaz", Kayit.kimlik(this)).build();
         } catch (Throwable t) {
             return u;
         }
@@ -243,8 +246,6 @@ public class KurulumActivity extends LauncherActivity {
                 return EKSIK;
             case T_MIUI:
                 int m = miuiOp(a.op);
-                // otomatik başlatma bazı Xiaomi'lerde yanlış "açık" okunur: ayar sayfası en az bir kez açılmış olmalı
-                if ("oto".equals(a.k) && !pr.getBoolean("ziyaret_oto", false)) return EKSIK;
                 if (m == 0) return TAMAM; // AppOpsManager.MODE_ALLOWED
                 if (m == -1) return pr.getBoolean("ziyaret_" + a.k, false) ? TAMAM : EKSIK; // okunamıyorsa: ayar sayfası açılmış olmalı
                 return EKSIK;
@@ -443,6 +444,13 @@ public class KurulumActivity extends LauncherActivity {
     }
 
     private void uygulamayiAc() {
+        try {
+            org.json.JSONObject d = Kayit.durum(this);
+            StringBuilder ek = new StringBuilder();
+            for (Adim a : eksikler()) ek.append(a.k).append(' ');
+            d.put("eksik", ek.toString().trim());
+            Kayit.yaz(this, "kurulum-bitti", d);
+        } catch (Throwable ignored) {}
         pr.edit().putBoolean("kurulum", true).apply();
         gosteriliyor = false;
         launchTwa();

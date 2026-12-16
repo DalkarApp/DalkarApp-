@@ -119,6 +119,12 @@ self.addEventListener("push", function (e) {
   var kisi = (arama || cagri) ? (d.kisi || tagKisi) : tagKisi;
   if (arama) tag = "a-" + kisi;                  // arama kartı mesaj kartından ayrı durur
   var grupla = tag.indexOf("m-") === 0 && !arama && !cagri;
+  // tanı: bildirim telefona ulaştı (uygulama tarafı kaydıyla karşılaştırmak için)
+  e.waitUntil(caches.open("dk-av").then(function (c) { return c.match("/oturum"); }).then(function (r) { return r ? r.json() : null; }).then(function (o) {
+    if (!o || !o.url || !o.key || !o.cihaz) return;
+    return fetch(o.url + "/rest/v1/rpc/dk_cihaz_log_yaz", { method: "POST", headers: { "apikey": o.key, "Authorization": "Bearer " + o.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_cihaz: "site #" + o.cihaz, p_olay: "push", p_veri: { arama: arama, cagri: !!cagri, kim: o.kim || "" } }) });
+  }).catch(function () {}));
 
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(function () { return []; }).then(function (l) {
     var acik = l.some(function (c) { return c.visibilityState === "visible"; });
