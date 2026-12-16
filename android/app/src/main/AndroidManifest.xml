@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -52,6 +53,18 @@
                 <data android:scheme="https" android:host="${hostName}" />
             </intent-filter>
         </activity>
+
+        <!-- Gelen arama: kilit ekranında da tam ekran açılır (WhatsApp gibi) -->
+        <activity
+            android:name=".AramaActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=".arama"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Tema" />
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" android:theme="@style/TemaSaydam" />
         <activity

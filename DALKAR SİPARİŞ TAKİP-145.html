@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="144";
+const DK_SURUM="145";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12439,8 +12439,20 @@ async function pushKaydet(izinIste){
     const j=s.toJSON(), ak="push:"+k.key+":"+pushHash(j.endpoint||"");
     await ayarYaz(ak,JSON.stringify({s:j,t:k.tip,k:k.key}));
     pushKey=ak; try{ localStorage.setItem("dalkar_push",ak); }catch(e){}
+    pushTeshis("tamam","");
     return true;
-  }catch(e){ return false; }
+  }catch(e){ pushTeshis("hata",String((e&&(e.name+": "+e.message))||e)); return false; }
+}
+// v145: bildirim kaydı olmayan telefonların nedenini sunucuya yaz (yönetici görebilsin) — her açılışta en fazla bir kez
+const _pushTeshisY={};
+function pushTeshis(d,hata){
+  try{
+    const k=chatKim(); if(!k||_pushTeshisY[d]) return; _pushTeshisY[d]=1;
+    const izin=window.Notification?Notification.permission:"yok";
+    const apk=(function(){ try{ return localStorage.getItem("dalkar_apk")||""; }catch(e){ return ""; } })();
+    ayarYaz("pushdurum:"+k.key,JSON.stringify({z:new Date().toISOString(),d:d,izin:izin,hata:String(hata||"").slice(0,200),apk:apk,
+      sw:"serviceWorker" in navigator,pm:"PushManager" in window,ua:String(navigator.userAgent||"").slice(0,180)}));
+  }catch(e){}
 }
 function pushBarKapat(){ const b=ge("push-bar"); if(b) b.remove(); try{ localStorage.setItem("dalkar_push_gizle",String(Date.now())); }catch(e){} }
 async function pushBarAc(){ const ok=await pushKaydet(true); const b=ge("push-bar"); if(b) b.remove(); toast(ok?"Bildirimler açıldı":"Bildirim izni verilmedi","success"); }
@@ -12455,10 +12467,11 @@ setInterval(function(){
   try{
     const k=chatKim(); if(!k){ const b=ge("push-bar"); if(b) b.remove(); return; }
     if(pushDestek()){
-      if(Notification.permission==="granted"){ const ak="push:"+k.key; if(pushKey.indexOf(ak+":")!==0){ pushKey=ak+":"; pushKaydet(false); } return; }
+      if(Notification.permission==="granted"){ const ak="push:"+k.key; if(pushKey.indexOf(ak+":")!==0){ pushKey=ak+":"; Promise.resolve(pushKaydet(false)).then(function(ok){ if(!ok) setTimeout(function(){ if(pushKey===ak+":") pushKey=""; },120000); }); } return; }
+      pushTeshis(Notification.permission,"");
       if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler bu telefonda kapalı; mesaj ve aramaları kaçırırsınız. Açmak için: <b>Ayarlar → Uygulamalar → DALKAR → Bildirimler</b> → açık yapın.",false); return; }
       if(Notification.permission==="default"&&!pushKapaliMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>3*86400000) pushBarGoster("Mesaj, onay ve arama bildirimlerini telefonunuza alın.",true); }
-    } else if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone){
+    } else if((pushTeshis("desteksiz",""),/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)){
       let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>7*86400000) pushBarGoster("Bildirim için Safari'de Paylaş → Ana Ekrana Ekle ile kurup oradan açın.",false);
     }
   }catch(e){}
@@ -13562,11 +13575,15 @@ if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",f
 })();
 
 // ═══ v138: yönetici kimin bildirimi açık görür, kapalı olana hatırlatma gönderir ═══
-let PUSH_ACIK=null, pushAcikZ=0;
+let PUSH_ACIK=null, pushAcikZ=0, PUSH_NEDEN={};
 function pushAcikYukle(){
   if(Date.now()-pushAcikZ<60000) return; pushAcikZ=Date.now();
-  dbGet("sistem_ayar","?anahtar=like.push:k:*&select=anahtar").then(function(r){
-    const y=new Set(); (r||[]).forEach(function(x){ const m=/^push:k:([^:]+)/.exec(x.anahtar||""); if(m) y.add(m[1]); });
+  dbGet("sistem_ayar","?anahtar=like.push*:k:*&select=anahtar,deger").then(function(r){
+    const y=new Set(); PUSH_NEDEN={};
+    (r||[]).forEach(function(x){
+      let m=/^push:k:([^:]+)/.exec(x.anahtar||""); if(m){ y.add(m[1]); return; }
+      m=/^pushdurum:k:([^:]+)/.exec(x.anahtar||""); if(m){ try{ PUSH_NEDEN[m[1]]=JSON.parse(x.deger); }catch(e){} }
+    });
     const eski=PUSH_ACIK?[...PUSH_ACIK].sort().join():null; PUSH_ACIK=y;
     if(eski!==[...y].sort().join()&&window._aktifSayfa==="panel"&&typeof renderUsers==="function") renderUsers();
   }).catch(function(){});
@@ -13575,7 +13592,8 @@ function pushSatir(u){
   if(!ME||ME.rol!=="yonetici") return "";
   pushAcikYukle(); if(!PUSH_ACIK) return "";
   if(PUSH_ACIK.has(u.id)) return '<div style="font-size:11px;color:#5fbd8e;margin-top:2px">🔔 Bildirimler açık</div>';
-  return '<div style="font-size:11px;color:#c17d49;margin-top:2px">🔕 Bildirimler kapalı · <span onclick="pushHatirlat(\''+u.id+'\')" style="color:#7fa8c9;text-decoration:underline;cursor:pointer">Açmasını iste</span></div>';
+  const n=PUSH_NEDEN[u.id], neden=!n?" (uygulamayı henüz açmadı)":n.d==="denied"?" (telefonda izin reddedilmiş)":n.d==="default"?" (izin verilmemiş)":n.d==="desteksiz"?" (bu telefon/tarayıcı desteklemiyor)":n.d==="hata"?" (kayıt hatası: "+esc(String(n.hata||"").slice(0,60))+")":"";
+  return '<div style="font-size:11px;color:#c17d49;margin-top:2px">🔕 Bildirimler kapalı'+neden+' · <span onclick="pushHatirlat(\''+u.id+'\')" style="color:#7fa8c9;text-decoration:underline;cursor:pointer">Açmasını iste</span></div>';
 }
 async function pushHatirlat(id){
   const u=users.find(function(x){ return x.id===id; }); if(!u) return;

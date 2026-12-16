@@ -48,7 +48,7 @@ public class KurulumActivity extends LauncherActivity {
             KIRMIZI = 0xFFFF9D9D, KIRMIZI_ARKA = 0xFF3A1C1C;
 
     private static final int TAMAM = 0, EKSIK = 1, YOK = 2;
-    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3;
+    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3, T_TAMEKRAN = 4;
     private static final int KOD = 41;
 
     private static final class Adim {
@@ -151,6 +151,12 @@ public class KurulumActivity extends LauncherActivity {
                 "Mesaj ve aramaların ekranın üstünde açılır pencere olarak görünmesi için kayan bildirimler açık olmalıdır.");
         kayan.yol = new String[]{"Ayarları aç düğmesine basın", "\"Mesajlar ve bildirimler\" ile \"Gelen aramalar\" kategorilerine girin", "Kayan bildirimler: açık"};
         adimlar.add(kayan);
+        if (Build.VERSION.SDK_INT >= 34) {
+            Adim tam = new Adim("tamekran", "Tam ekran arama", T_TAMEKRAN, R.drawable.ik_arama, 0xFF3F9468,
+                    "Telefon kilitliyken gelen aramanın WhatsApp gibi tam ekran açılması için bu izin gereklidir.");
+            tam.yol = new String[]{"Ayarları aç düğmesine basın", "\"Tam ekran bildirimlere izin ver\" seçeneğini açın", "Geri dönün"};
+            adimlar.add(tam);
+        }
         Adim mik = new Adim("mikrofon", "Mikrofon izni", T_IZIN, R.drawable.ik_mikrofon, 0xFF3F9468,
                 "Sesli ve görüntülü arama yapabilmeniz ve sesli mesaj gönderebilmeniz için mikrofon izni gereklidir.");
         mik.izinler = new String[]{Manifest.permission.RECORD_AUDIO};
@@ -189,6 +195,9 @@ public class KurulumActivity extends LauncherActivity {
         switch (a.tip) {
             case T_BILDIRIM: return Kanallar.bildirimAcik(this) ? TAMAM : EKSIK;
             case T_KAYAN: return Kanallar.kayanAcik(this) ? TAMAM : EKSIK;
+            case T_TAMEKRAN:
+                if (Build.VERSION.SDK_INT < 34) return YOK;
+                return getSystemService(NotificationManager.class).canUseFullScreenIntent() ? TAMAM : EKSIK;
             case T_IZIN:
                 if ("kamera".equals(a.k) && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return YOK;
                 if ("mikrofon".equals(a.k) && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE)) return YOK;
@@ -245,6 +254,11 @@ public class KurulumActivity extends LauncherActivity {
                     uygulamaAyarlari();
                     Toast.makeText(this, "İzinler → " + a.ad.replace(" izni", "") + " → İzin ver", Toast.LENGTH_LONG).show();
                 }
+                break;
+            case T_TAMEKRAN:
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { uygulamaAyarlari(); }
                 break;
             case T_MIUI:
                 pr.edit().putBoolean("ziyaret_" + a.k, true).apply();
@@ -570,7 +584,7 @@ public class KurulumActivity extends LauncherActivity {
             }
             orta.addView(kart, lp(-1, -2, 20));
         }
-        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI
+        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI || a.tip == T_TAMEKRAN
                 || (a.tip == T_IZIN && !sorulabilir(a.izinler[0]) && pr.getBoolean("soruldu_" + a.izinler[0], false))
                 || (a.tip == T_BILDIRIM && (Build.VERSION.SDK_INT < 33 || (!sorulabilir(Manifest.permission.POST_NOTIFICATIONS))));
         TextView b = dugme(ayardan ? "Ayarları aç" : "İzin ver", a.renk, Color.WHITE, v -> iste(a));
