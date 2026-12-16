@@ -10444,7 +10444,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="136";
+const DK_SURUM="137";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -13509,6 +13509,29 @@ if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",f
     else if(q.get("sohbet")) o={tip:"sohbet",kisi:q.get("sohbet")};
     if(o){ history.replaceState(null,"",location.pathname); bildirimEylemAl(o); }
   }catch(e){}
+})();
+
+// ═══ v137: oturum düşerse (sunucuda silindi / süresi bitti) sessizce hata vermek yerine yeniden giriş iste ═══
+(function(){
+  const asil=window.fetch.bind(window); let kontrolZ=0, dustu=false;
+  window.fetch=function(u,o){
+    return asil(u,o).then(function(r){
+      try{
+        const url=typeof u==="string"?u:(u&&u.url)||"", m=((o&&o.method)||"GET").toUpperCase();
+        if(r.status===401&&!dustu&&m!=="HEAD"&&url.indexOf(SB_URL+"/rest/v1/")===0&&url.indexOf("/rpc/dk_")<0&&oturumAl()&&Date.now()-kontrolZ>20000){
+          kontrolZ=Date.now();
+          rpc("dk_oturum_bilgi",{}).then(function(b){
+            if(b&&b.gecerli) return;
+            dustu=true;
+            try{ oturumKaydet(""); localStorage.removeItem("dalkar_me"); localStorage.removeItem("dalkar_exp"); }catch(e){}
+            try{ toast("Oturumunuz sona erdi. Lütfen yeniden giriş yapın.","error"); }catch(e){}
+            setTimeout(function(){ location.reload(); },2200);
+          }).catch(function(){});
+        }
+      }catch(e){}
+      return r;
+    });
+  };
 })();
 </script>
 </body>
