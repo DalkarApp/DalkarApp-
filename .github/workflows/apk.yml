@@ -3,7 +3,7 @@ name: Dalkar APK
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/apk.yml"]
+    paths: ["android/**", ".github/workflows/apk.yml", "!android/imza.jks.enc"]
   workflow_dispatch:
 
 permissions:
@@ -28,18 +28,28 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: İmza anahtarını aç
+      - name: İmza anahtarı (ilk seferde oluşturulur, şifreli saklanır)
         env:
           DALKAR_KEY_PASS: ${{ secrets.DALKAR_KEY_PASS }}
         run: |
-          if [ -n "$DALKAR_KEY_PASS" ]; then
-            printf '%s' "$DALKAR_KEY_PASS" > /tmp/sifre
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/imza.jks.enc -out /tmp/dalkar.jks -pass file:/tmp/sifre
-            rm /tmp/sifre
-            echo "IMZALI=1" >> "$GITHUB_ENV"
-          else
+          if [ -z "$DALKAR_KEY_PASS" ]; then
             echo "::warning::DALKAR_KEY_PASS gizli anahtarı yok; APK imzasız derlenecek ve yayınlanmayacak."
+            exit 0
           fi
+          printf '%s' "$DALKAR_KEY_PASS" > /tmp/sifre
+          if [ ! -f android/imza.jks.enc ]; then
+            keytool -genkeypair -keystore /tmp/dalkar.jks -alias dalkar -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass:file /tmp/sifre -keypass:file /tmp/sifre -dname "CN=DALKAR DEMIR CELIK, O=DALKAR, C=TR"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in /tmp/dalkar.jks -out android/imza.jks.enc -pass file:/tmp/sifre
+            echo "YENI_ANAHTAR=1" >> "$GITHUB_ENV"
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/imza.jks.enc -out /tmp/dalkar.jks -pass file:/tmp/sifre
+          fi
+          SHA=$(keytool -list -v -keystore /tmp/dalkar.jks -storepass:file /tmp/sifre -alias dalkar | grep "SHA256:" | head -1 | sed 's/.*SHA256: //' | tr -d ' ')
+          rm /tmp/sifre
+          mkdir -p .well-known
+          printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.dalkardemircelik.app","sha256_cert_fingerprints":["%s"]}}]\n' "$SHA" > .well-known/assetlinks.json
+          echo "IMZALI=1" >> "$GITHUB_ENV"
 
       - name: Derle
         working-directory: android
@@ -71,7 +81,8 @@ jobs:
           echo "{\"surum\":\"$(( GITHUB_RUN_NUMBER + 100 ))\",\"tarih\":\"$(date -u +%FT%TZ)\"}" > indir/surum.json
           git config user.name "dalkar-apk"
           git config user.email "dalkar-apk@users.noreply.github.com"
-          git add indir/dalkar.apk indir/surum.json
+          git add indir/dalkar.apk indir/surum.json .well-known/assetlinks.json
+          if [ "$YENI_ANAHTAR" = "1" ]; then git add android/imza.jks.enc; fi
           git commit -m "APK güncellendi ($(( GITHUB_RUN_NUMBER + 100 )))" || exit 0
           for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
 
