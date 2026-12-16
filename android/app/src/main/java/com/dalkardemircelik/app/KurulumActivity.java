@@ -101,6 +101,20 @@ public class KurulumActivity extends LauncherActivity {
         return hemenAc;
     }
 
+    /** Site, uygulamanın sürümünü bilsin: yeni sürüm çıkınca "Güncelle" düğmesi kendiliğinden görünür. */
+    @Override
+    protected Uri getLaunchingUrl() {
+        Uri u = super.getLaunchingUrl();
+        try {
+            long v = Build.VERSION.SDK_INT >= 28
+                    ? getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode()
+                    : getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            return u.buildUpon().appendQueryParameter("apkv", String.valueOf(v)).build();
+        } catch (Throwable t) {
+            return u;
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();

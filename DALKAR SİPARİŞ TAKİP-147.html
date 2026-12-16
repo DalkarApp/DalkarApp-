@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="146";
+const DK_SURUM="147";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -13527,10 +13527,10 @@ init();
 let _swOturum=null;
 function swOturumYaz(){
   if(!window.caches||!/^https?:/.test(location.protocol)) return;
-  const tok=oturumAl(); if(tok===_swOturum) return; _swOturum=tok;
+  const tok=oturumAl(), kk=(typeof chatKim==="function"&&chatKim())||null, kim=kk?kk.key:"", iz=tok+"|"+kim; if(iz===_swOturum) return; _swOturum=iz;
   caches.open("dk-av").then(function(c){
     if(!tok) return c.delete("/oturum");
-    return c.put("/oturum",new Response(JSON.stringify({url:SB_URL,key:SB_KEY,tok:tok}),{headers:{"content-type":"application/json"}}));
+    return c.put("/oturum",new Response(JSON.stringify({url:SB_URL,key:SB_KEY,tok:tok,kim:kim,tip:kk?kk.tip:""}),{headers:{"content-type":"application/json"}}));
   }).catch(function(){});
 }
 setInterval(swOturumYaz,15000); setTimeout(swOturumYaz,2000);
@@ -13817,6 +13817,58 @@ async function pushHatirlat(id){
       document.body.appendChild(b);
     }).catch(function(){});
   },5000);
+})();
+
+// ═══ v147: bildirim kaydı kendi kendini onarır ═══
+// Sunucu ölü kaydı (Google "geçersiz" dedi) silerse ya da kayıt hiç yazılmamışsa telefon bunu fark edip yeniden kaydolur.
+let _pushOnarZ=0, _pushOnarMesgul=false;
+async function pushOnar(enAz){
+  if(_pushOnarMesgul||Date.now()-_pushOnarZ<enAz) return;
+  try{
+    const k=chatKim(); if(!k||!pushDestek()||Notification.permission!=="granted"||pushKapaliMi()) return;
+    _pushOnarZ=Date.now(); _pushOnarMesgul=true;
+    const reg=await navigator.serviceWorker.getRegistration();
+    const s=reg&&await reg.pushManager.getSubscription();
+    if(!s){ pushKey=""; const ok=await pushKaydet(false); pushTeshis(ok?"onarildi":"onarilamadi","abonelik yoktu"); return; }
+    const ak="push:"+k.key+":"+pushHash(s.endpoint||"");
+    const r=await dbGet("sistem_ayar","?anahtar=eq."+encodeURIComponent(ak)+"&select=anahtar");
+    if(!Array.isArray(r)||r.length) return;               // kayıt sunucuda duruyor (ya da sorgu belirsiz): dokunma
+    // daha önce yazdığımız kayıt silinmiş → bu abonelik ölü: bırakıp yenisini al
+    if(pushLS("dalkar_push")===ak){ try{ await s.unsubscribe(); }catch(e){} }
+    pushLS("dalkar_push",null); pushKey="";
+    const ok=await pushKaydet(false);
+    pushTeshis(ok?"onarildi":"onarilamadi","kayıt sunucuda yoktu");
+  }catch(e){}
+  finally{ _pushOnarMesgul=false; }
+}
+setInterval(function(){ pushOnar(10*60000); },60000);
+setTimeout(function(){ pushOnar(0); },20000);
+document.addEventListener("visibilitychange",function(){ if(!document.hidden) setTimeout(function(){ pushOnar(2*60000); },4000); });
+
+// ═══ v147: Android uygulaması güncellemesi kendiliğinden haber verilir ═══
+(function(){
+  let v=0, apk=false;
+  try{
+    const m=/[?&]apkv=(\d+)/.exec(location.search); if(m) localStorage.setItem("dalkar_apkv",m[1]);
+    v=+localStorage.getItem("dalkar_apkv")||0; apk=localStorage.getItem("dalkar_apk")==="2"||/[?&]kaynak=apk2/.test(location.search);
+    if(!apk) return;
+    const g=+localStorage.getItem("dalkar_apkv_gizle")||0; if(Date.now()-g<12*3600000) return;
+  }catch(e){ return; }
+  setTimeout(function(){
+    fetch("/indir/surum.json",{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      const yeni=j?+j.surum||0:0;
+      // sürümünü bildirmeyen eski APK (109 ve öncesi) da güncellenmeli
+      if(!yeni||(v&&yeni<=v)||(!v&&yeni<=109)||document.getElementById("apk-bar")) return;
+      const b=document.createElement("div"); b.id="apk-bar";
+      b.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:99997;width:calc(100% - 24px);max-width:420px;background:#13233a;border:1px solid #2c5a96;border-radius:14px;padding:12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:13px;color:#d6dbe3";
+      b.innerHTML="<div style='flex:1;line-height:1.4'><b style='color:#fff'>Dalkar uygulamasının yeni sürümü hazır</b><br>İndirince açıp <b>Güncelle</b>'ye basın. Hiçbir bilginiz silinmez.</div>"
+        +"<a href='/indir/dalkar.apk' download style='background:#e8ecf2;color:#0d1016;border-radius:10px;padding:9px 14px;font-weight:800;text-decoration:none'>Güncelle</a>"
+        +"<button aria-label='Kapat' style='background:transparent;border:0;color:#8b93a1;font-size:20px;padding:0 4px'>×</button>";
+      b.querySelector("button").onclick=function(){ try{ localStorage.setItem("dalkar_apkv_gizle",String(Date.now())); }catch(e){} b.remove(); };
+      b.querySelector("a").addEventListener("click",function(){ try{ localStorage.setItem("dalkar_apkv_gizle",String(Date.now())); }catch(e){} setTimeout(function(){ b.remove(); },800); });
+      document.body.appendChild(b);
+    }).catch(function(){});
+  },6000);
 })();
 </script>
 </body>

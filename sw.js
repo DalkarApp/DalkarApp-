@@ -208,3 +208,27 @@ self.addEventListener("message", function (e) {
     e.waitUntil(self.registration.getNotifications().then(function (l) { l.forEach(function (n) { n.close(); }); }));
   }
 });
+
+// ── Telefon bildirim aboneliğini kendisi yenilerse (Chrome/Google değiştirdi) yenisini sunucuya yaz ──
+var PUSH_PUB = "BC7AuXJ5YLoUp0O0U0o_CK6PNDlVy3aLJWr_8SYwreje55v2B2cKEeJUCTE_seCigecCYwHD8cABqZ6UQ5xi4SU";
+function pushU8(b) { b = b.replace(/-/g, "+").replace(/_/g, "/"); var r = atob(b + "===".slice((b.length + 3) % 4)), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+function pushHash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+self.addEventListener("pushsubscriptionchange", function (e) {
+  e.waitUntil(caches.open("dk-av").then(function (c) { return c.match("/oturum"); }).then(function (r) { return r ? r.json() : null; }).then(function (o) {
+    var yeni = e.newSubscription ? Promise.resolve(e.newSubscription)
+      : self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushU8(PUSH_PUB) });
+    return yeni.then(function (s) {
+      if (!o || !o.url || !o.key || !o.tok || !o.kim || !s) return;
+      var h = { "apikey": o.key, "Authorization": "Bearer " + o.key, "Content-Type": "application/json", "x-dalkar-oturum": o.tok, "Prefer": "return=representation" };
+      var j = s.toJSON(), ak = "push:" + o.kim + ":" + pushHash(j.endpoint || ""), deger = JSON.stringify({ s: j, t: o.tip || "", k: o.kim });
+      var sil = e.oldSubscription && e.oldSubscription.endpoint
+        ? fetch(o.url + "/rest/v1/sistem_ayar?anahtar=eq." + encodeURIComponent("push:" + o.kim + ":" + pushHash(e.oldSubscription.endpoint)), { method: "DELETE", headers: h }).catch(function () {})
+        : Promise.resolve();
+      return sil.then(function () {
+        return fetch(o.url + "/rest/v1/sistem_ayar?anahtar=eq." + encodeURIComponent(ak), { method: "PATCH", headers: h, body: JSON.stringify({ deger: deger }) });
+      }).then(function (r) { return r.ok ? r.json() : []; }).then(function (l) {
+        if (!l || !l.length) return fetch(o.url + "/rest/v1/sistem_ayar", { method: "POST", headers: h, body: JSON.stringify({ anahtar: ak, deger: deger }) });
+      });
+    });
+  }).catch(function () {}));
+});
