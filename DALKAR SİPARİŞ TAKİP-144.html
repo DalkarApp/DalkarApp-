@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="143";
+const DK_SURUM="144";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -13764,6 +13764,27 @@ async function pushHatirlat(id){
   }
   window.kurulumDurum=function(){ return {D:D,eksik:eksikler().map(function(z){ return z.k; }),acik:!!el}; };
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",baslat); else baslat();
+})();
+
+// ═══ v144: eski Android uygulamasını kullananlara yeni uygulama (APK 2) duyurusu ═══
+(function(){
+  try{
+    if(!/Android/i.test(navigator.userAgent)) return;
+    if(/[?&]kaynak=apk2/.test(location.search)||localStorage.getItem("dalkar_apk")==="2") return;
+    const g=+localStorage.getItem("dalkar_apk_gizle")||0; if(Date.now()-g<24*3600000) return;
+  }catch(e){ return; }
+  setTimeout(function(){
+    fetch("/indir/surum.json",{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      if(!j||document.getElementById("apk-bar")) return;
+      const b=document.createElement("div"); b.id="apk-bar";
+      b.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:99997;width:calc(100% - 24px);max-width:420px;background:#13233a;border:1px solid #2c5a96;border-radius:14px;padding:12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:13px;color:#d6dbe3";
+      b.innerHTML="<div style='flex:1;line-height:1.4'><b style='color:#fff'>Yeni Dalkar uygulaması hazır</b><br>Önce eski Dalkar'ı silin, sonra yenisini kurun.</div>"
+        +"<a href='/indir/dalkar.apk' download style='background:#e8ecf2;color:#0d1016;border-radius:10px;padding:9px 14px;font-weight:800;text-decoration:none'>İndir</a>"
+        +"<button aria-label='Kapat' style='background:transparent;border:0;color:#8b93a1;font-size:20px;padding:0 4px'>×</button>";
+      b.querySelector("button").onclick=function(){ try{ localStorage.setItem("dalkar_apk_gizle",String(Date.now())); }catch(e){} b.remove(); };
+      document.body.appendChild(b);
+    }).catch(function(){});
+  },5000);
 })();
 </script>
 </body>
