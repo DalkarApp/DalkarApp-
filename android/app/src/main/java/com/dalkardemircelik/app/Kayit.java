@@ -135,6 +135,59 @@ final class Kayit {
 final class Kurulum {
     private Kurulum() {}
 
+    static final String ALAN = "dalkarapp.vercel.app";
+
+    /**
+     * Site bağlantısı bu uygulamaya ait mi (Android 12+): 1 = doğrulandı ya da kullanıcı seçti,
+     * 0 = hayır, -1 = okunamadı. Chrome bildirimleri uygulama adına ancak bu durumda verir.
+     */
+    static int alanDurumu(Context c) {
+        if (Build.VERSION.SDK_INT < 31) return -1;
+        try {
+            android.content.pm.verify.domain.DomainVerificationManager m =
+                    c.getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class);
+            android.content.pm.verify.domain.DomainVerificationUserState st = m.getDomainVerificationUserState(c.getPackageName());
+            if (st == null) return -1;
+            Integer v = st.getHostToStateMap().get(ALAN);
+            if (v == null) return -1;
+            boolean onayli = v == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED
+                    || v == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_SELECTED;
+            return onayli && st.isLinkHandlingAllowed() ? 1 : 0;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /** Chrome'un uygulamayı "bildirim gösterebilir" saymadan önce yaptığı denetimlerin aynısı (teşhis). */
+    static void chromeDenetimi(Context c, org.json.JSONObject d) {
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            android.net.Uri u = android.net.Uri.parse("https://" + ALAN + "/");
+            android.content.Intent t = new android.content.Intent(android.content.Intent.ACTION_VIEW, u)
+                    .setPackage(c.getPackageName()).addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+            d.put("tw_acar", pm.resolveActivity(t, 0) != null);
+            boolean listede = false;
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_VIEW, u),
+                    android.content.pm.PackageManager.MATCH_ALL)) {
+                if (r.activityInfo != null && c.getPackageName().equals(r.activityInfo.packageName)) listede = true;
+            }
+            d.put("tw_listede", listede);
+            android.content.Intent s = new android.content.Intent("android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE").setPackage(c.getPackageName());
+            d.put("tw_servis", pm.resolveService(s, android.content.pm.PackageManager.MATCH_ALL) != null);
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.content.pm.verify.domain.DomainVerificationUserState st =
+                        c.getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class).getDomainVerificationUserState(c.getPackageName());
+                if (st != null) {
+                    Integer v = st.getHostToStateMap().get(ALAN);
+                    d.put("alan", v == null ? -9 : v);   // 0 yok, 1 seçildi, 2 doğrulandı
+                    d.put("alanIzin", st.isLinkHandlingAllowed());
+                }
+            }
+        } catch (Throwable t) {
+            try { d.put("tw_hata", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+    }
+
     static boolean xiaomi() {
         String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase();
         return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco");

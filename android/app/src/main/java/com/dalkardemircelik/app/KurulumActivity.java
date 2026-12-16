@@ -47,7 +47,7 @@ public class KurulumActivity extends LauncherActivity {
             KIRMIZI = 0xFFFF9D9D, KIRMIZI_ARKA = 0xFF3A1C1C;
 
     private static final int TAMAM = 0, EKSIK = 1, YOK = 2;
-    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3, T_TAMEKRAN = 4, T_USTTE = 5, T_PIL = 6;
+    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3, T_TAMEKRAN = 4, T_USTTE = 5, T_PIL = 6, T_BAGLANTI = 7;
     private static final int KOD = 41;
 
     private static final class Adim {
@@ -113,6 +113,7 @@ public class KurulumActivity extends LauncherActivity {
                     new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
             if (r != null && r.activityInfo != null) d.put("varsayilanTarayici", r.activityInfo.packageName);
         } catch (Throwable ignored) {}
+        Kurulum.chromeDenetimi(this, d);
     }
 
     /** LauncherActivity: kurulum gerekiyorsa site hemen açılmaz, "Uygulamayı aç" ile açılır. */
@@ -195,6 +196,15 @@ public class KurulumActivity extends LauncherActivity {
                 "Mesaj ve aramaların ekranın üstünde açılır pencere olarak görünmesi için kayan bildirimler açık olmalıdır.");
         kayan.yol = new String[]{"Ayarları aç düğmesine basın", "\"Mesajlar ve bildirimler\" ile \"Gelen aramalar\" kategorilerine girin", "Kayan bildirimler: açık"};
         adimlar.add(kayan);
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Chrome, bildirimleri uygulama adına ancak site bağlantısı bu uygulamaya ait sayılırsa verir;
+            // aksi halde bildirim izni sitede "reddedildi" görünür ve bildirimler Chrome'dan gelir.
+            Adim bag = new Adim("baglanti", "Site bağlantısı", T_BAGLANTI, R.drawable.ik_bildirim, 0xFF2C8C9C,
+                    "Bildirimlerin ve aramaların Chrome yerine DalkarApp adına gelmesi için site bağlantısının bu uygulamada açılması gerekir.");
+            bag.yol = new String[]{"Ayarları aç düğmesine basın", "\"Desteklenen bağlantıları aç\" seçeneğini açın",
+                    "\"Bağlantı ekle\" → dalkarapp.vercel.app işaretleyin → Ekle, sonra geri dönün"};
+            adimlar.add(bag);
+        }
         if (Build.VERSION.SDK_INT >= 34) {
             Adim tam = new Adim("tamekran", "Tam ekran arama", T_TAMEKRAN, R.drawable.ik_arama, 0xFF3F9468,
                     "Telefon kilitliyken gelen aramanın WhatsApp gibi tam ekran açılması için bu izin gereklidir.");
@@ -259,6 +269,14 @@ public class KurulumActivity extends LauncherActivity {
             case T_TAMEKRAN:
                 if (Build.VERSION.SDK_INT < 34) return YOK;
                 return getSystemService(NotificationManager.class).canUseFullScreenIntent() ? TAMAM : EKSIK;
+            case T_BAGLANTI: {
+                if (Build.VERSION.SDK_INT < 31) return YOK;
+                int d = Kurulum.alanDurumu(this);
+                if (d == 1) return TAMAM;
+                // telefon bu bilgiyi vermiyorsa ya da kullanıcı iki kez ayara gidip döndüyse takılı kalmasın
+                if (d < 0 || pr.getInt("ziyaret_baglanti", 0) >= 2) return TAMAM;
+                return EKSIK;
+            }
             case T_IZIN:
                 if ("kamera".equals(a.k) && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return YOK;
                 if ("mikrofon".equals(a.k) && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE)) return YOK;
@@ -322,6 +340,12 @@ public class KurulumActivity extends LauncherActivity {
             case T_TAMEKRAN:
                 try {
                     startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { uygulamaAyarlari(); }
+                break;
+            case T_BAGLANTI:
+                pr.edit().putInt("ziyaret_baglanti", pr.getInt("ziyaret_baglanti", 0) + 1).apply();
+                try {
+                    startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())));
                 } catch (Exception e) { uygulamaAyarlari(); }
                 break;
             case T_MIUI:
@@ -674,7 +698,7 @@ public class KurulumActivity extends LauncherActivity {
             }
             orta.addView(kart, lp(-1, -2, 20));
         }
-        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI || a.tip == T_TAMEKRAN || a.tip == T_USTTE
+        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI || a.tip == T_TAMEKRAN || a.tip == T_USTTE || a.tip == T_BAGLANTI
                 || (a.tip == T_IZIN && !sorulabilir(a.izinler[0]) && pr.getBoolean("soruldu_" + a.izinler[0], false))
                 || (a.tip == T_BILDIRIM && (Build.VERSION.SDK_INT < 33 || (!sorulabilir(Manifest.permission.POST_NOTIFICATIONS))));
         TextView b = dugme(ayardan ? "Ayarları aç" : "İzin ver", a.renk, Color.WHITE, v -> iste(a));

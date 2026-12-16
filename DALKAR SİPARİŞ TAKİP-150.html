@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="149";
+const DK_SURUM="150";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12483,6 +12483,7 @@ setInterval(function(){
       // v146: Android uygulamasında (APK) izin telefonda verildi ama site "sorulmadı" görüyor → izni uygulamadan al (pencere çıkmaz), kaydı oluştur
       if(Notification.permission==="default"&&pushApkMi()&&!pushKapaliMi()&&!_pushApkSoruldu){ _pushApkSoruldu=1; pushApkIzin(); return; }
       pushTeshis(Notification.permission,"");
+      if(Notification.permission==="denied"&&pushApkMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler uygulamaya henüz bağlanmadı. <a href='intent://kurulum#Intent;scheme=dalkar;package=com.dalkardemircelik.app;end' style='color:#9ec3e6;font-weight:800;text-decoration:underline'>Kurulumu aç</a>",false); return; }
       if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler bu telefonda kapalı; mesaj ve aramaları kaçırırsınız. Açmak için: <b>Ayarlar → Uygulamalar → DALKAR → Bildirimler</b> → açık yapın.",false); return; }
       if(Notification.permission==="default"&&!pushKapaliMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>3*86400000) pushBarGoster("Mesaj, onay ve arama bildirimlerini telefonunuza alın.",true); }
     } else if((pushTeshis("desteksiz",""),/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)){
@@ -13691,6 +13692,9 @@ async function pushHatirlat(id){
     if(z0&&z0.onay) return hafiza(k)==="tamam"?"tamam":"sor";
     if(k==="bildirim"){
       if(!window.Notification) return "yok";
+      // v150: Android uygulamasında bildirim izni telefonun kendi kurulum ekranında verilir. Site "reddedildi"
+      // görüyorsa sorun izinde değil, Chrome'un uygulamayı bulamamasındadır: burada kullanıcıyı kilitlemez.
+      if(Notification.permission==="denied"&&typeof pushApkMi==="function"&&pushApkMi()) return "yok";
       return Notification.permission==="granted"?"tamam":Notification.permission==="denied"?"red":"sor";
     }
     if(k==="konum"){
@@ -13924,7 +13928,7 @@ document.addEventListener("visibilitychange",function(){ if(!document.hidden) se
 // Eksik kurulumda bildirimler uygulamaya ulaşamaz; Chrome kendisi "Spam olabilir" diye logosuz gösterir.
 (function(){
   try{ const m=/[?&]cihaz=([0-9a-f]{8})/.exec(location.search); if(m) localStorage.setItem("dalkar_cihaz",m[1]); }catch(e){}
-  const AD={oto:"Otomatik başlatma",pil:"Pil kısıtlaması yok",ustte:"Diğer uygulamaların üzerinde göster",tamekran:"Tam ekran arama",
+  const AD={oto:"Otomatik başlatma",pil:"Pil kısıtlaması yok",ustte:"Diğer uygulamaların üzerinde göster",tamekran:"Tam ekran arama",baglanti:"Site bağlantısı",
     bildirim:"Bildirim izni",kayan:"Kayan bildirimler",kilit:"Kilit ekranında görüntüle",pencere:"Arka planda yeni pencereler",
     kisayol:"Ana ekran kısayolları",mikrofon:"Mikrofon",kamera:"Kamera",konum:"Konum"};
   let son=0;
