@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="150";
+const DK_SURUM="151";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12468,6 +12468,12 @@ function pushTeshis(d,hata){
 }
 function pushBarKapat(){ const b=ge("push-bar"); if(b) b.remove(); try{ localStorage.setItem("dalkar_push_gizle",String(Date.now())); }catch(e){} }
 async function pushBarAc(){ const ok=await pushKaydet(true); const b=ge("push-bar"); if(b) b.remove(); toast(ok?"Bildirimler açıldı":"Bildirim izni verilmedi","success"); }
+// v151: izin Chrome'da kapalıysa telefon ayarı değil, Chrome'daki site izni düzeltir
+function pushIzinYardim(){
+  const and=/Android/i.test(navigator.userAgent);
+  const link=and?" <a href='intent://dalkarapp.vercel.app/?kaynak=chrome#Intent;scheme=https;package=com.android.chrome;end' style='color:#9ec3e6;font-weight:800;text-decoration:underline'>Chrome'da aç</a> →":" Adres çubuğunda";
+  return "🔕 Bildirim izni bu sitede Chrome'da kapalı."+link+" kilit simgesi → <b>Bildirimler</b> → <b>İzin ver</b>. Sonra DALKAR'ı kapatıp açın.";
+}
 function pushBarGoster(metin,dugme){
   if(ge("push-bar")) return;
   const b=document.createElement("div"); b.id="push-bar";
@@ -12483,8 +12489,7 @@ setInterval(function(){
       // v146: Android uygulamasında (APK) izin telefonda verildi ama site "sorulmadı" görüyor → izni uygulamadan al (pencere çıkmaz), kaydı oluştur
       if(Notification.permission==="default"&&pushApkMi()&&!pushKapaliMi()&&!_pushApkSoruldu){ _pushApkSoruldu=1; pushApkIzin(); return; }
       pushTeshis(Notification.permission,"");
-      if(Notification.permission==="denied"&&pushApkMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler uygulamaya henüz bağlanmadı. <a href='intent://kurulum#Intent;scheme=dalkar;package=com.dalkardemircelik.app;end' style='color:#9ec3e6;font-weight:800;text-decoration:underline'>Kurulumu aç</a>",false); return; }
-      if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster("🔕 Bildirimler bu telefonda kapalı; mesaj ve aramaları kaçırırsınız. Açmak için: <b>Ayarlar → Uygulamalar → DALKAR → Bildirimler</b> → açık yapın.",false); return; }
+      if(Notification.permission==="denied"){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>2*86400000) pushBarGoster(pushIzinYardim(),false); return; }
       if(Notification.permission==="default"&&!pushKapaliMi()){ let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>3*86400000) pushBarGoster("Mesaj, onay ve arama bildirimlerini telefonunuza alın.",true); }
     } else if((pushTeshis("desteksiz",""),/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)){
       let g=0; try{ g=+localStorage.getItem("dalkar_push_gizle")||0; }catch(e){} if(Date.now()-g>7*86400000) pushBarGoster("Bildirim için Safari'de Paylaş → Ana Ekrana Ekle ile kurup oradan açın.",false);
@@ -12524,7 +12529,7 @@ function pushKartIc(){
 function pushKartYenile(){
   const d=pushDurum();
   const m={yok:pushYokMesaj(),
-    red:"Bildirim izni kapalı. Telefonun ayarlarından bu uygulama için bildirime izin verin.",
+    red:"Bu sitede bildirim izni Chrome'da kapalı. Kilit simgesi → Bildirimler → İzin ver.",
     acik:"Açık. Mesaj, onay ve arama bildirimleri bu cihaza gelir.",
     kapali:"Kapalı. Açınca mesaj ve onay bildirimleri bu cihaza gelir."}[d];
   document.querySelectorAll(".pb-sw").forEach(function(b){ b.classList.toggle("on",d==="acik"); b.classList.toggle("dis",d==="yok"||d==="red"); b.style.display=(d==="yok")?"none":""; });
@@ -12533,7 +12538,8 @@ function pushKartYenile(){
 let _pushMesgul=false;
 async function pushDegistir(){
   if(_pushMesgul) return; const d=pushDurum();
-  if(d==="yok"||d==="red"){ toast(d==="red"?"Önce telefon ayarlarından izin verin":pushYokMesaj(),"info"); return; }
+  if(d==="red"){ const eb=ge("push-bar"); if(eb) eb.remove(); pushBarGoster(pushIzinYardim(),false); return; }
+  if(d==="yok"){ toast(pushYokMesaj(),"info"); return; }
   const k=chatKim(); if(!k) return; _pushMesgul=true;
   try{
     if(d==="acik"){
