@@ -55,6 +55,7 @@ public class BildirimServisi extends DelegationService {
         try {
             org.json.JSONObject d = Kayit.durum(this);
             d.put("arama", arama); d.put("ozel", son != null);
+            if (arama) { d.put("etiket", platformTag); d.put("video", Cagri.video); }
             if (hata != null) d.put("hata", hata.length() > 300 ? hata.substring(0, 300) : hata);
             Kayit.yaz(this, "bildirim", d);
         } catch (Throwable ignored) {}
@@ -91,10 +92,13 @@ public class BildirimServisi extends DelegationService {
         CharSequence baslik = n.extras != null ? n.extras.getCharSequence(Notification.EXTRA_TITLE) : null;
         CharSequence metin = n.extras != null ? n.extras.getCharSequence(Notification.EXTRA_TEXT) : null;
         PendingIntent reddet = null, yanitla = null;
+        boolean video = false;
         for (Notification.Action a : n.actions) {
             if (a == null || a.title == null) continue;
-            if (a.title.toString().startsWith("Reddet")) reddet = a.actionIntent; else if (yanitla == null) yanitla = a.actionIntent;
+            if (a.title.toString().startsWith("Reddet")) reddet = a.actionIntent;
+            else if (yanitla == null) { yanitla = a.actionIntent; video = a.title.toString().startsWith("Video"); }
         }
+        if (metin != null && metin.toString().toLowerCase(new java.util.Locale("tr")).contains("görüntülü")) video = true;
         if (reddet == null || yanitla == null) return null;
         Icon foto = Build.VERSION.SDK_INT >= 23 ? n.getLargeIcon() : null;
 
@@ -104,6 +108,15 @@ public class BildirimServisi extends DelegationService {
         Cagri.foto = Cagri.bitmap(this, foto);
         Cagri.reddet = reddet; Cagri.yanitla = yanitla;
         Cagri.zaman = System.currentTimeMillis();
+        Cagri.video = video;
+        Cagri.kisi = Cagri.kisiBul(tag);
+        Cagri.metin = video ? "Gelen görüntülü arama" : "Gelen sesli arama";
+
+        // Arama kartındaki "Yanıtla": doğrudan site eylemi yerine önce uygulamanın ekranı (ön planda olduğu için uygulama açılabilir)
+        Intent yi = new Intent(this, AramaActivity.class).setAction("dalkar.yanitla")
+                .putExtra("eylem", "yanitla").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent yanitlaBizden = PendingIntent.getActivity(this, 8, yi,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Intent i = new Intent(this, AramaActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
@@ -132,10 +145,10 @@ public class BildirimServisi extends DelegationService {
         if (Build.VERSION.SDK_INT >= 31) {
             Person.Builder p = new Person.Builder().setName(Cagri.ad).setImportant(true);
             if (foto != null) p.setIcon(foto);
-            b.setStyle(Notification.CallStyle.forIncomingCall(p.build(), reddet, yanitla));
+            b.setStyle(Notification.CallStyle.forIncomingCall(p.build(), reddet, yanitlaBizden).setIsVideo(video));
         } else {
             b.addAction(new Notification.Action.Builder(null, "Reddet", reddet).build());
-            b.addAction(new Notification.Action.Builder(null, "Yanıtla", yanitla).build());
+            b.addAction(new Notification.Action.Builder(null, "Yanıtla", yanitlaBizden).build());
         }
         Notification son = b.build();
         son.flags |= Notification.FLAG_INSISTENT; // açılana ya da kapanana kadar telefonun zil sesi çalar

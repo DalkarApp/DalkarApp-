@@ -118,6 +118,8 @@ self.addEventListener("push", function (e) {
   var tagKisi = tag.indexOf("m-") === 0 ? tag.slice(2) : "";
   var kisi = (arama || cagri) ? (d.kisi || tagKisi) : tagKisi;
   if (arama) tag = "a-" + kisi;                  // arama kartı mesaj kartından ayrı durur
+  // "Mesaj gönder" hızlı yanıtı yalnız gerçekten az önce arayan kişiye kendiliğinden gider (sayfa bunu okur)
+  if (arama && kisi) e.waitUntil(caches.open("dk-av").then(function (c) { return c.put("/son-arama", new Response(JSON.stringify({ kisi: kisi, z: Date.now() }), { headers: { "content-type": "application/json" } })); }).catch(function () {}));
   var grupla = tag.indexOf("m-") === 0 && !arama && !cagri;
   // tanı: bildirim telefona ulaştı (uygulama tarafı kaydıyla karşılaştırmak için)
   e.waitUntil(caches.open("dk-av").then(function (c) { return c.match("/oturum"); }).then(function (r) { return r ? r.json() : null; }).then(function (o) {
@@ -199,12 +201,19 @@ self.addEventListener("notificationclick", function (e) {
   var hedef = new URL(yol, self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (l) {
     var ac = function () { return self.clients.openWindow ? self.clients.openWindow(hedef) : null; };
+    // önce ekrandaki pencere; yoksa herhangi biri
     var k = null;
-    for (var i = 0; i < l.length; i++) { if (l[i].url.indexOf(self.registration.scope) === 0) { k = l[i]; break; } }
+    l = l.filter(function (c) { return c.url.indexOf(self.registration.scope) === 0; });
+    l.sort(function (a, b) { return (b.visibilityState === "visible") - (a.visibilityState === "visible") || (b.focused === true) - (a.focused === true); });
+    k = l[0] || null;
     if (!k) return ac();
-    if (ileti) try { k.postMessage({ dkBildirim: ileti }); } catch (x) {}
+    // v149: ileti YALNIZ öne gelen pencereye gider. Eskiden hem eski pencereye ileti gidip hem yeni pencere
+    // açılabiliyordu: iki sayfa birden aramayı kabul edip kamerayı paylaşınca görüntü donuyordu.
     return Promise.resolve().then(function () { return k.focus(); })
-      .then(function (f) { if (!f) return ac(); }, ac);   // odaklanamazsa yeni pencerede aç
+      .then(function (f) {
+        if (!f) return ac();
+        if (ileti) try { (f.postMessage ? f : k).postMessage({ dkBildirim: ileti }); } catch (x) {}
+      }, ac);
   }));
 });
 

@@ -19,6 +19,16 @@ final class Cagri {
     static Bitmap foto;
     static PendingIntent reddet, yanitla;
     static long zaman;
+    static boolean video;
+    /** Arayan kişinin uygulamadaki anahtarı (ör. k:uuid) — "Mesaj gönder" için; bildirim etiketinden okunur. */
+    static String kisi = "";
+
+    /** Chrome'un bildirim etiketi "...a-k:uuid" biçimindedir (sw.js arama etiketi). */
+    static String kisiBul(String platformTag) {
+        if (platformTag == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("a-((?:k|y|m|g|grp):[A-Za-z0-9_-]+)").matcher(platformTag);
+        return m.find() ? m.group(1) : "";
+    }
 
     private Cagri() {}
 

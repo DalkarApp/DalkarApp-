@@ -83,6 +83,7 @@ public class KurulumActivity extends LauncherActivity {
             for (Adim a : eksikler()) ek.append(a.k).append(' ');
             d.put("eksik", ek.toString().trim());
             d.put("hemenAc", hemenAc);
+            saglayici(d);
             Kayit.yaz(this, "acilis", d);
         } catch (Throwable ignored) {}
         super.onCreate(b);
@@ -93,6 +94,25 @@ public class KurulumActivity extends LauncherActivity {
         arayuzKur();
         gosteriliyor = true;
         ciz();
+    }
+
+    /** Hangi tarayıcı siteyi açıyor ve hangi kipte (0 = uygulama kipi, 1 = özel sekme, 2 = tarayıcı) — teşhis için. */
+    private void saglayici(org.json.JSONObject d) {
+        try {
+            Class<?> c = Class.forName("com.google.androidbrowserhelper.trusted.TwaProviderPicker");
+            Object a = c.getMethod("pickProvider", android.content.pm.PackageManager.class).invoke(null, getPackageManager());
+            Object p = a.getClass().getField("provider").get(a);
+            d.put("saglayici", String.valueOf(p));
+            d.put("kip", a.getClass().getField("launchMode").get(a));
+            if (p != null) d.put("saglayiciSurum", getPackageManager().getPackageInfo(String.valueOf(p), 0).versionName);
+        } catch (Throwable t) {
+            try { d.put("saglayiciHata", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        try {
+            android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (r != null && r.activityInfo != null) d.put("varsayilanTarayici", r.activityInfo.packageName);
+        } catch (Throwable ignored) {}
     }
 
     /** LauncherActivity: kurulum gerekiyorsa site hemen açılmaz, "Uygulamayı aç" ile açılır. */
