@@ -43,6 +43,7 @@ public class AramaActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ekranUstunde();
+        Kayit.yaz(this, "arama-ekrani");
         if (Cagri.reddet == null || Cagri.yanitla == null) { finish(); return; }
         kur();
         doldur();

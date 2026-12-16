@@ -20,10 +20,17 @@ public class BildirimServisi extends DelegationService {
         super.onCreate();
         registerExtraCommandHandler(new LocationDelegationExtraCommandHandler());
         Kanallar.olustur(this);
+        Kayit.yaz(this, "servis"); // Chrome uygulamaya bağlanabildi
     }
 
     @Override
     public boolean onAreNotificationsEnabled(String channelName) {
+        boolean acik = bildirimlerAcik();
+        try { org.json.JSONObject d = Kayit.durum(this); d.put("sonuc", acik); d.put("kanal", channelName); Kayit.yaz(this, "izin-sorgu", d); } catch (Throwable ignored) {}
+        return acik;
+    }
+
+    private boolean bildirimlerAcik() {
         if (!Kanallar.bildirimAcik(this)) return false;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = getSystemService(NotificationManager.class);
@@ -40,9 +47,17 @@ public class BildirimServisi extends DelegationService {
         if (!Kanallar.bildirimAcik(this)) return false;
         Kanallar.olustur(this);
         Notification son = null;
-        if (Kanallar.aramaMi(notification)) {
-            try { son = aramaBildirimi(platformTag, platformId, notification); } catch (Throwable t) { son = null; }
+        boolean arama = Kanallar.aramaMi(notification);
+        String hata = null;
+        if (arama) {
+            try { son = aramaBildirimi(platformTag, platformId, notification); } catch (Throwable t) { son = null; hata = String.valueOf(t); }
         }
+        try {
+            org.json.JSONObject d = Kayit.durum(this);
+            d.put("arama", arama); d.put("ozel", son != null);
+            if (hata != null) d.put("hata", hata.length() > 300 ? hata.substring(0, 300) : hata);
+            Kayit.yaz(this, "bildirim", d);
+        } catch (Throwable ignored) {}
         if (son == null) {
             son = notification;
             if (Build.VERSION.SDK_INT >= 26) {
@@ -53,7 +68,22 @@ public class BildirimServisi extends DelegationService {
         }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.notify(platformTag, platformId, son);
+        if (arama && son != notification) dogrudanAc();
         return true;
+    }
+
+    /** Ekran kilitli / kapalıysa arama sayfasını ayrıca doğrudan açmayı dene (tam ekran bildirimi çalışmayan telefonlar için). */
+    private void dogrudanAc() {
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            boolean kilitli = km != null && km.isKeyguardLocked(), kapali = pm != null && !pm.isInteractive();
+            if (!kilitli && !kapali) return; // telefon kullanılıyorsa üstte arama kartı yeter
+            startActivity(new Intent(this, AramaActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION));
+        } catch (Throwable t) {
+            try { org.json.JSONObject d = new org.json.JSONObject(); d.put("hata", String.valueOf(t)); Kayit.yaz(this, "dogrudan-hata", d); } catch (Throwable ignored) {}
+        }
     }
 
     /** Gelen arama: kilitliyken tam ekran arama sayfası, kullanılırken Reddet / Yanıtla düğmeli arama kartı. */

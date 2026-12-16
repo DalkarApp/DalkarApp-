@@ -1,7 +1,6 @@
 package com.dalkardemircelik.app;
 
 import android.Manifest;
-import android.app.AppOpsManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
@@ -15,6 +14,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -33,7 +33,6 @@ import android.widget.Toast;
 
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,7 +47,7 @@ public class KurulumActivity extends LauncherActivity {
             KIRMIZI = 0xFFFF9D9D, KIRMIZI_ARKA = 0xFF3A1C1C;
 
     private static final int TAMAM = 0, EKSIK = 1, YOK = 2;
-    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3, T_TAMEKRAN = 4;
+    private static final int T_BILDIRIM = 0, T_KAYAN = 1, T_IZIN = 2, T_MIUI = 3, T_TAMEKRAN = 4, T_USTTE = 5, T_PIL = 6;
     private static final int KOD = 41;
 
     private static final class Adim {
@@ -78,6 +77,14 @@ public class KurulumActivity extends LauncherActivity {
         boolean yapildi = pr.getBoolean("kurulum", false);
         // kurulum tamam ve tüm izinler yerindeyse site doğrudan açılır (bu ekran görünmez)
         hemenAc = hata == null && yapildi && eksikler().isEmpty();
+        try {
+            org.json.JSONObject d = Kayit.durum(this);
+            StringBuilder ek = new StringBuilder();
+            for (Adim a : eksikler()) ek.append(a.k).append(' ');
+            d.put("eksik", ek.toString().trim());
+            d.put("hemenAc", hemenAc);
+            Kayit.yaz(this, "acilis", d);
+        } catch (Throwable ignored) {}
         super.onCreate(b);
         if (hemenAc || isFinishing()) return;
         if (hata != null) { hataGoster(hata); return; }
@@ -157,6 +164,14 @@ public class KurulumActivity extends LauncherActivity {
             tam.yol = new String[]{"Ayarları aç düğmesine basın", "\"Tam ekran bildirimlere izin ver\" seçeneğini açın", "Geri dönün"};
             adimlar.add(tam);
         }
+        if (Build.VERSION.SDK_INT >= 23) {
+            Adim ust = new Adim("ustte", "Diğer uygulamaların üzerinde göster", T_USTTE, R.drawable.ik_pencere, 0xFF7A5CC4,
+                    "Başka bir uygulama açıkken ya da ekran kilitliyken gelen aramanın arama sayfasının açılabilmesi için bu izin gereklidir.");
+            ust.yol = new String[]{"Ayarları aç düğmesine basın", "Listede \"Dalkar\" uygulamasını bulun", "\"İzin ver\" seçeneğini açın, sonra geri dönün"};
+            adimlar.add(ust);
+            adimlar.add(new Adim("pil", "Pil kısıtlaması yok", T_PIL, R.drawable.ik_uyari, 0xFFB8872E,
+                    "Telefon uykudayken bildirim ve aramaların gecikmeden gelmesi için uygulamanın arka planda kısıtlanmaması gerekir."));
+        }
         Adim mik = new Adim("mikrofon", "Mikrofon izni", T_IZIN, R.drawable.ik_mikrofon, 0xFF3F9468,
                 "Sesli ve görüntülü arama yapabilmeniz ve sesli mesaj gönderebilmeniz için mikrofon izni gereklidir.");
         mik.izinler = new String[]{Manifest.permission.RECORD_AUDIO};
@@ -174,6 +189,10 @@ public class KurulumActivity extends LauncherActivity {
                     "Telefon kilitliyken gelen aramanın ekranda açılabilmesi için bu izin gereklidir.", "Kilit ekranında görüntüle"));
             adimlar.add(miui("pencere", "Arka planda yeni pencereler", R.drawable.ik_pencere, 0xFF3F9468, 10021,
                     "Uygulama arka plandayken aramanın ve bildirimlerin açılabilmesi için bu izin gereklidir.", "Arka planda çalışırken yeni pencereler açın"));
+            Adim oto = miui("oto", "Otomatik başlatma", R.drawable.ik_bildirim, MAVI, 10008,
+                    "Uygulama kapalıyken bildirim ve aramaların gelebilmesi için otomatik başlatma açık olmalıdır.", "Otomatik başlatma");
+            oto.yol = new String[]{"Ayarları aç düğmesine basın", "Listede \"Dalkar\" uygulamasını bulun", "Anahtarı açın, sonra geri dönün"};
+            adimlar.add(oto);
             adimlar.add(miui("kisayol", "Ana ekran kısayolları", R.drawable.ik_kisayol, 0xFFB8872E, 10017,
                     "Uygulama simgesinin ana ekranda kalması ve kısayolların çalışması için bu izin gereklidir.", "Ana ekran kısayolları"));
         }
@@ -186,15 +205,20 @@ public class KurulumActivity extends LauncherActivity {
         return a;
     }
 
-    private static boolean xiaomi() {
-        String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase();
-        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco");
-    }
+    private static boolean xiaomi() { return Kurulum.xiaomi(); }
 
     private int durum(Adim a) {
         switch (a.tip) {
             case T_BILDIRIM: return Kanallar.bildirimAcik(this) ? TAMAM : EKSIK;
             case T_KAYAN: return Kanallar.kayanAcik(this) ? TAMAM : EKSIK;
+            case T_USTTE:
+                if (Build.VERSION.SDK_INT < 23) return YOK;
+                return Settings.canDrawOverlays(this) ? TAMAM : EKSIK;
+            case T_PIL: {
+                if (Build.VERSION.SDK_INT < 23) return YOK;
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()) ? TAMAM : EKSIK;
+            }
             case T_TAMEKRAN:
                 if (Build.VERSION.SDK_INT < 34) return YOK;
                 return getSystemService(NotificationManager.class).canUseFullScreenIntent() ? TAMAM : EKSIK;
@@ -205,7 +229,9 @@ public class KurulumActivity extends LauncherActivity {
                 return EKSIK;
             case T_MIUI:
                 int m = miuiOp(a.op);
-                if (m == AppOpsManager.MODE_ALLOWED) return TAMAM;
+                // otomatik başlatma bazı Xiaomi'lerde yanlış "açık" okunur: ayar sayfası en az bir kez açılmış olmalı
+                if ("oto".equals(a.k) && !pr.getBoolean("ziyaret_oto", false)) return EKSIK;
+                if (m == 0) return TAMAM; // AppOpsManager.MODE_ALLOWED
                 if (m == -1) return pr.getBoolean("ziyaret_" + a.k, false) ? TAMAM : EKSIK; // okunamıyorsa: ayar sayfası açılmış olmalı
                 return EKSIK;
         }
@@ -216,17 +242,7 @@ public class KurulumActivity extends LauncherActivity {
         return Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Xiaomi'nin "Diğer izinler" ayarları (AppOps). 0 = izinli, -1 = okunamadı. */
-    private int miuiOp(int op) {
-        try {
-            AppOpsManager m = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
-            Method md = AppOpsManager.class.getMethod("checkOpNoThrow", int.class, int.class, String.class);
-            Object r = md.invoke(m, op, android.os.Process.myUid(), getPackageName());
-            return r instanceof Integer ? (Integer) r : -1;
-        } catch (Throwable t) {
-            return -1;
-        }
-    }
+    private int miuiOp(int op) { return Kurulum.miuiOp(this, op); }
 
     private List<Adim> eksikler() {
         List<Adim> l = new ArrayList<>();
@@ -255,6 +271,19 @@ public class KurulumActivity extends LauncherActivity {
                     Toast.makeText(this, "İzinler → " + a.ad.replace(" izni", "") + " → İzin ver", Toast.LENGTH_LONG).show();
                 }
                 break;
+            case T_USTTE:
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { uygulamaAyarlari(); }
+                break;
+            case T_PIL:
+                try {
+                    // telefonun kendi penceresi: "Uygulamanın arka planda her zaman çalışmasına izin verilsin mi?"
+                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e2) { uygulamaAyarlari(); }
+                }
+                break;
             case T_TAMEKRAN:
                 try {
                     startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
@@ -262,7 +291,7 @@ public class KurulumActivity extends LauncherActivity {
                 break;
             case T_MIUI:
                 pr.edit().putBoolean("ziyaret_" + a.k, true).apply();
-                miuiAyarlari();
+                if ("oto".equals(a.k)) otoBaslatmaAyarlari(); else miuiAyarlari();
                 break;
         }
     }
@@ -318,6 +347,25 @@ public class KurulumActivity extends LauncherActivity {
         try {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception ignored) {}
+    }
+
+    /** Xiaomi "Otomatik başlatma" sayfası; açılamazsa "Diğer izinler". */
+    private void otoBaslatmaAyarlari() {
+        String[][] hedef = {
+                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartDetailManagementActivity"},
+        };
+        for (String[] t : hedef) {
+            try {
+                Intent i = new Intent();
+                i.setClassName(t[0], t[1]);
+                i.putExtra("package_name", getPackageName());
+                i.putExtra("pkg_name", getPackageName());
+                startActivity(i);
+                return;
+            } catch (Exception ignored) {}
+        }
+        miuiAyarlari();
     }
 
     /** Xiaomi "Diğer izinler" sayfası; açılamazsa uygulama bilgileri. */
@@ -584,7 +632,7 @@ public class KurulumActivity extends LauncherActivity {
             }
             orta.addView(kart, lp(-1, -2, 20));
         }
-        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI || a.tip == T_TAMEKRAN
+        boolean ayardan = a.tip == T_KAYAN || a.tip == T_MIUI || a.tip == T_TAMEKRAN || a.tip == T_USTTE
                 || (a.tip == T_IZIN && !sorulabilir(a.izinler[0]) && pr.getBoolean("soruldu_" + a.izinler[0], false))
                 || (a.tip == T_BILDIRIM && (Build.VERSION.SDK_INT < 33 || (!sorulabilir(Manifest.permission.POST_NOTIFICATIONS))));
         TextView b = dugme(ayardan ? "Ayarları aç" : "İzin ver", a.renk, Color.WHITE, v -> iste(a));
