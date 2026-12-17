@@ -10470,7 +10470,7 @@ async function aramaIceYukle(){
 }
 setInterval(function(){ if(chatKim()&&Date.now()-_iceZ>600000){ _iceZ=Date.now(); aramaIceYukle(); } },4000);
 // ── Otomatik güncelleme: Vercel de yeni sürüm yayınlanınca uygulama kendini yeniler ──
-const DK_SURUM="152";
+const DK_SURUM="153";
 let _surumZ=0;
 async function surumKontrol(zorla){
   if(!/^https?:/.test(location.protocol)) return;
@@ -12427,6 +12427,21 @@ function pushDestek(){ return "serviceWorker" in navigator&&"PushManager" in win
 function pushU8(b){ b=b.replace(/-/g,"+").replace(/_/g,"/"); const r=atob(b+"===".slice((b.length+3)%4)), a=new Uint8Array(r.length); for(let i=0;i<r.length;i++) a[i]=r.charCodeAt(i); return a; }
 function pushHash(s){ let h=5381; for(let i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36); }
 let pushKey="";
+// v153: APK'da FCM yolu. Bu telefonun cihaz kimliğini (sunucudaki FCM anahtarı buna bağlı) kullanıcıya bağlar.
+// we: bu telefonun tarayıcı aboneliği. Sunucu bildirimi FCM ile teslim ettiyse aynı telefona tarayıcıdan ikinci kez göndermez.
+var _fcmSon="";
+async function fcmBagla(){
+  try{
+    if(!pushApkMi()) return;
+    const k=chatKim(); if(!k||!k.key) return;
+    let cihaz=""; try{ cihaz=localStorage.getItem("dalkar_cihaz")||""; }catch(e){}
+    if(!/^[0-9a-f]{8}$/.test(cihaz)) return;
+    let we=""; try{ if("serviceWorker" in navigator){ const reg=await navigator.serviceWorker.ready; const s=await reg.pushManager.getSubscription(); if(s&&s.endpoint) we=s.endpoint; } }catch(e){}
+    const iz=cihaz+"|"+we; if(iz===_fcmSon) return;
+    await ayarYaz("push:"+k.key+":apk"+cihaz, JSON.stringify({s:{endpoint:"fcm:"+cihaz,we:we},t:k.tip,k:k.key,z:Date.now()}));
+    _fcmSon=iz;
+  }catch(e){}
+}
 async function pushKaydet(izinIste){
   try{
     const k=chatKim(); if(!k||!pushDestek()) return false;
@@ -12439,6 +12454,7 @@ async function pushKaydet(izinIste){
     const j=s.toJSON(), ak="push:"+k.key+":"+pushHash(j.endpoint||"");
     await ayarYaz(ak,JSON.stringify({s:j,t:k.tip,k:k.key}));
     pushKey=ak; try{ localStorage.setItem("dalkar_push",ak); }catch(e){}
+    fcmBagla();
     pushTeshis("tamam","");
     return true;
   }catch(e){ pushTeshis("hata",String((e&&(e.name+": "+e.message))||e)); return false; }
@@ -12485,6 +12501,7 @@ async function dalTeshis(){
   }catch(e){}
 }
 setTimeout(function(){ try{ dalTeshis(); }catch(e){} },9000);
+setTimeout(function(){ try{ fcmBagla(); }catch(e){} },9500);
 function pushBarKapat(){ const b=ge("push-bar"); if(b) b.remove(); try{ localStorage.setItem("dalkar_push_gizle",String(Date.now())); }catch(e){} }
 async function pushBarAc(){ const ok=await pushKaydet(true); const b=ge("push-bar"); if(b) b.remove(); toast(ok?"Bildirimler açıldı":"Bildirim izni verilmedi","success"); }
 // v151: izin Chrome'da kapalıysa telefon ayarı değil, Chrome'daki site izni düzeltir
