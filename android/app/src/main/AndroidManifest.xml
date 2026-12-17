@@ -101,5 +101,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+        <!-- FCM: gelen arama ve mesaj bildirimleri (uygulamanın kendi logosuyla) -->
+        <service
+            android:name=".FcmServisi"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".FcmEylem"
+            android:exported="false" />
     </application>
 </manifest>

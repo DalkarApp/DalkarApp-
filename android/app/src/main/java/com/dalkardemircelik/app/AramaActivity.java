@@ -64,7 +64,7 @@ public class AramaActivity extends Activity {
         super.onCreate(b);
         ekranUstunde();
         Kayit.yaz(this, "arama-ekrani");
-        if (Cagri.reddet == null || Cagri.yanitla == null) { finish(); return; }
+        if (!Cagri.fcm && (Cagri.reddet == null || Cagri.yanitla == null)) { finish(); return; }
         kur();
         doldur();
         // kayan bildirimdeki "Yanıtla" ile gelindiyse ekran gösterilmeden hemen yanıtlanır
@@ -147,7 +147,7 @@ public class AramaActivity extends Activity {
     private void reddet() {
         if (bitti) return;
         bitti = true;
-        Cagri.gonder(this, Cagri.reddet);
+        Cagri.reddetEt(this);
         zilSustur();
         finish();
     }
@@ -157,7 +157,7 @@ public class AramaActivity extends Activity {
         kilidiAc(() -> {
             if (bitti) return;
             bitti = true;
-            Cagri.gonder(this, Cagri.yanitla);
+            Cagri.yanitlaEt(this);
             zilSustur();
             h.postDelayed(this::finish, 600);
         });
@@ -167,7 +167,7 @@ public class AramaActivity extends Activity {
     private void mesajGonder(String metin) {
         if (bitti) return;
         bitti = true;
-        Cagri.gonder(this, Cagri.reddet);
+        Cagri.reddetEt(this);
         zilSustur();
         String url = SITE + "?" + (Cagri.kisi.isEmpty() ? "" : "sohbet=" + Uri.encode(Cagri.kisi) + "&") + "hizli=" + Uri.encode(metin);
         kilidiAc(() -> {

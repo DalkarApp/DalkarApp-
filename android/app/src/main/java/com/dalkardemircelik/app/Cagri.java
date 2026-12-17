@@ -22,6 +22,9 @@ final class Cagri {
     static boolean video;
     /** Arayan kişinin uygulamadaki anahtarı (ör. k:uuid) — "Mesaj gönder" için; bildirim etiketinden okunur. */
     static String kisi = "";
+    /** FCM ile gelen arama (tarayıcı bildirimi yok): Reddet ve Yanıtla uygulama tarafından yapılır. */
+    static boolean fcm;
+    static String fcmKimlik = "";
 
     /** Chrome'un bildirim etiketi "...a-k:uuid" biçimindedir (sw.js arama etiketi). */
     static String kisiBul(String platformTag) {
@@ -31,6 +34,23 @@ final class Cagri {
     }
 
     private Cagri() {}
+
+    /** Reddet: tarayıcı yolunda Chrome'un eylemi; FCM yolunda sunucuya "red" yazılır. */
+    static void reddetEt(Context c) {
+        if (fcm) {
+            final Context ac = c.getApplicationContext();
+            final String kimlik = fcmKimlik;
+            new Thread(() -> Fcm.redYaz(ac, kimlik)).start();
+        } else {
+            gonder(c, reddet);
+        }
+    }
+
+    /** Yanıtla: tarayıcı yolunda Chrome'un eylemi; FCM yolunda kabul sayfası açılır. */
+    static void yanitlaEt(Context c) {
+        if (fcm) Fcm.kabulAc(c, fcmKimlik);
+        else gonder(c, yanitla);
+    }
 
     static Bitmap bitmap(Context c, Icon ikon) {
         if (ikon == null) return null;

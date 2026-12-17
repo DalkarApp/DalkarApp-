@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+// Firebase (FCM): google-services.json yoksa eklenti uygulanmaz; derleme yine çalışır (yalnızca bildirim belirteci alınamaz)
+if (file('google-services.json').exists()) { apply plugin: 'com.google.gms.google-services' }
+
 def surumKodu = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 100
 
 android {
@@ -35,4 +38,6 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
     implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.1'
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }

@@ -73,6 +73,7 @@ public class KurulumActivity extends LauncherActivity {
         cokmeKaydiKur();
         String hata = pr.getString("son_hata", null);
         Kanallar.olustur(this);
+        Fcm.tokenAl(this);
         adimlariKur();
         boolean yapildi = pr.getBoolean("kurulum", false);
         // kurulum tamam ve tüm izinler yerindeyse site doğrudan açılır (bu ekran görünmez)
