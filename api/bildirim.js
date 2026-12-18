@@ -60,55 +60,40 @@ async function pushGonder(abone, veri, v) {
   return r.status;
 }
 
-// ── FCM (Firebase Cloud Messaging, HTTP v1): yalnızca APK kullanıcıları için ──
-// Hizmet hesabı JSON'u Vercel ortam değişkenindedir (FCM_SERVICE_ACCOUNT). Yoksa bu yol kapalıdır ve her şey tarayıcı üzerinden eskisi gibi gider.
-// Abonelik satırı: { s: { endpoint: "fcm:<cihaz8>", we: "<telefonun tarayıcı uç noktası>", t: "<FCM belirteci>" } }
-const FCM_CIHAZ = /^fcm:[0-9a-f]{8}$/;
-let fcmOturum = null; // { t: erişim belirteci, exp: ms }
+// ── OneSignal (yalnızca APK kullanıcıları): cihaz kimliği OneSignal'de external_id olarak kullanılır ──
+// Ortam değişkenleri: ONESIGNAL_APP_ID (uygulama kimliği, gizli değil) ve ONESIGNAL_REST_API_KEY (gizli; yalnızca Vercel'de).
+// Abonelik satırı: { s: { endpoint: "fcm:<cihaz8>", we: "<telefonun tarayıcı uç noktası>" } }
+// Uygulama OneSignal'e girerken external_id = <cihaz8> verir (DalkarUygulama.java).
+const APK_CIHAZ = /^fcm:[0-9a-f]{8}$/;
+const OS_URL = "https://api.onesignal.com/notifications";
 
-function fcmHesap() {
-  try {
-    const h = JSON.parse(process.env.FCM_SERVICE_ACCOUNT || "");
-    return h && h.client_email && h.private_key && h.project_id ? h : null;
-  } catch { return null; }
+function osAyar() {
+  const app = process.env.ONESIGNAL_APP_ID || "", key = process.env.ONESIGNAL_REST_API_KEY || "";
+  return app && key ? { app, key } : null;
 }
 
-async function fcmErisim(h) {
-  if (fcmOturum && fcmOturum.exp > Date.now() + 60000) return fcmOturum.t;
-  const now = Math.floor(Date.now() / 1000);
-  const ust = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64u(JSON.stringify({
-    iss: h.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
-  const imza = crypto.sign("sha256", Buffer.from(ust), h.private_key);
-  const r = await fetch("https://oauth2.googleapis.com/token", {
+async function osGonder(ayar, cihazlar, veri, oncelik, sure) {
+  const r = await fetch(OS_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: ust + "." + b64u(imza) }),
+    headers: { "Content-Type": "application/json", Authorization: "Key " + ayar.key },
+    body: JSON.stringify({
+      app_id: ayar.app,
+      target_channel: "push",
+      include_aliases: { external_id: cihazlar },
+      headings: { en: veri.baslik, tr: veri.baslik },
+      contents: { en: veri.govde, tr: veri.govde },
+      data: veri,
+      priority: oncelik,
+      ttl: sure,
+    }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error("fcm-oauth-" + r.status);
-  fcmOturum = { t: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
-  return fcmOturum.t;
+  const gecersiz = j && j.errors && Array.isArray(j.errors.invalid_external_user_ids) ? j.errors.invalid_external_user_ids : [];
+  return { durum: r.status, id: (j && j.id) || "", alici: j && j.recipients, gecersiz };
 }
 
-async function fcmGonder(h, belirtec, veri, oncelik, sure) {
-  const at = await fcmErisim(h);
-  const r = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(h.project_id) + "/messages:send", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + at, "Content-Type": "application/json" },
-    body: JSON.stringify({ message: { token: belirtec, data: veri, android: { priority: oncelik, ttl: sure + "s" } } }),
-  });
-  let kod = "";
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    const ec = ((j.error && j.error.details) || []).find((x) => x && x.errorCode);
-    kod = (ec && ec.errorCode) || (j.error && j.error.status) || "";
-  }
-  return { durum: r.status, kod };
-}
-
-// FCM verisi: yalnızca metin alanları (FCM bunu şart koşar)
-function fcmVeri(p) {
+// Uygulama verisi: yalnızca metin alanları (OneSignal veri alanlarının metin olmasını ister)
+function apkVeri(p) {
   const r = p.kayit || {};
   if (p.tablo === "arama") return { tip: "arama", baslik: kisa(r.ad, 50) || "Arama",
     govde: r.video ? "Gelen görüntülü arama" : "Gelen sesli arama", etiket: "a-" + (r.de || "x"),
@@ -136,28 +121,33 @@ async function isle(p) {
     ? { title: kisa(r.gonderen_adi, 60) || "DALKAR", body: kisa(onizle(r.metin)) || "Yeni mesaj", tag: "m-" + (/^g(rp)?:/.test(r.alici || "") ? r.alici : (r.gonderen || "x")), id: r.id || null, url: "/",
         cagri: cagri ? { video: cagri[1] === "vid", cevapsiz: cagri[2] === "cevapsiz" } : undefined, kisi: r.gonderen || "" }
     : { title: kisa(r.baslik, 60) || "DALKAR", body: kisa(r.tur === "mesaj" ? r.mesaj : String(r.mesaj || "").split("|")[0]) || "Yeni bildirim", tag: "b-" + (r.id || Date.now()), url: "/" };
-  // FCM ile teslim edilen telefona aynı bildirim tarayıcıdan ikinci kez gitmez (o telefonun tarayıcı uç noktası atlanır)
-  const h = fcmHesap(), veriF = fcmVeri(p);
-  const oncelik = p.tablo === "arama" || p.tablo === "mesajlar" ? "HIGH" : "NORMAL";
+  // OneSignal ile teslim edilen telefona aynı bildirim tarayıcıdan ikinci kez gitmez (o telefonun tarayıcı uç noktası atlanır)
+  const ayar = osAyar(), veriA = apkVeri(p);
+  const oncelik = p.tablo === "arama" || p.tablo === "mesajlar" ? 10 : 5;
   const sure = p.tablo === "arama" ? 60 : 3600;
-  const atla = new Set(), fcmSonuc = [];
-  for (const x of liste.filter((x) => x && x.s && FCM_CIHAZ.test(String(x.s.endpoint || "")))) {
-    const belirtec = typeof x.s.t === "string" ? x.s.t : "";
-    if (!h || !belirtec) { fcmSonuc.push({ anahtar: x.anahtar, fcm: "atlandi" }); continue; }
+  const atla = new Set(), apkSonuc = [];
+  const apkSatirlar = liste.filter((x) => x && x.s && APK_CIHAZ.test(String(x.s.endpoint || "")));
+  if (apkSatirlar.length && !ayar) apkSatirlar.forEach((x) => apkSonuc.push({ anahtar: x.anahtar, os: "atlandi", teslim: false }));
+  if (apkSatirlar.length && ayar) {
     try {
-      const r = await fcmGonder(h, belirtec, veriF, oncelik, sure);
-      fcmSonuc.push({ anahtar: x.anahtar, fcm: r.durum, kod: r.kod });
-      if (r.durum >= 200 && r.durum < 300 && typeof x.s.we === "string" && x.s.we) atla.add(x.s.we);
-    } catch (e) { fcmSonuc.push({ anahtar: x.anahtar, fcm: "hata" }); }
+      const cihazlar = [...new Set(apkSatirlar.map((x) => String(x.s.endpoint).slice(4)))];
+      const yanit = await osGonder(ayar, cihazlar, veriA, oncelik, sure);
+      const basarili = yanit.durum >= 200 && yanit.durum < 300 && yanit.id !== "" && yanit.alici !== 0;
+      for (const x of apkSatirlar) {
+        const teslim = basarili && !yanit.gecersiz.includes(String(x.s.endpoint).slice(4));
+        apkSonuc.push({ anahtar: x.anahtar, os: yanit.durum, teslim });
+        if (teslim && typeof x.s.we === "string" && x.s.we) atla.add(x.s.we);
+      }
+    } catch (e) { apkSatirlar.forEach((x) => apkSonuc.push({ anahtar: x.anahtar, os: "hata", teslim: false })); }
   }
-  const webListe = liste.filter((x) => !(x && x.s && FCM_CIHAZ.test(String(x.s.endpoint || "")))
+  const webListe = liste.filter((x) => !(x && x.s && APK_CIHAZ.test(String(x.s.endpoint || "")))
     && !(x && x.s && atla.has(String(x.s.endpoint || ""))));
   const sonuc = await Promise.all(webListe.map(async (x) => {
     try { return { anahtar: x.anahtar, durum: await pushGonder(x.s, veri, v) }; }
     catch (e) { return { anahtar: x.anahtar, durum: -1 }; }
   }));
-  const fcmBasarili = fcmSonuc.filter((x) => typeof x.fcm === "number" && x.fcm >= 200 && x.fcm < 300).length;
-  return { statusCode: 200, body: { ok: true, gonderilen: fcmBasarili + sonuc.filter((x) => x.durum >= 200 && x.durum < 300).length, sonuc, fcm: fcmSonuc } };
+  const apkBasarili = apkSonuc.filter((x) => x.teslim).length;
+  return { statusCode: 200, body: { ok: true, gonderilen: apkBasarili + sonuc.filter((x) => x.durum >= 200 && x.durum < 300).length, sonuc, apk: apkSonuc } };
 }
 
 module.exports = async (req, res) => {

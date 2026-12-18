@@ -18,8 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * FCM yolu (yalnızca APK): bildirim belirtecini sunucuya yazar; gelen arama ve mesajları
- * uygulamanın kendi logosu ve arama ekranıyla gösterir. Sunucu tarafı: api/bildirim.js.
+ * OneSignal yolu (yalnızca APK): gelen arama ve mesajları uygulamanın kendi logosu ve arama
+ * ekranıyla gösterir (OsBildirimUzanti çağırır). Sunucu tarafı: api/bildirim.js.
  */
 final class Fcm {
     private static final String RPC = "https://nmssrsvjskbzzrvopiqq.supabase.co/rest/v1/rpc/";
@@ -29,30 +29,6 @@ final class Fcm {
     static final int ARAMA_ID = 4711;
 
     private Fcm() {}
-
-    /** Uygulama açılışında belirteci ister. Firebase yapılandırılmamışsa (google-services.json yok) sessizce geçer. */
-    static void tokenAl(final Context c) {
-        try {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
-                    .addOnSuccessListener(t -> tokenYaz(c, t))
-                    .addOnFailureListener(e -> teshis(c, "fcm-hata", String.valueOf(e)));
-        } catch (Throwable t) {
-            teshis(c, "fcm-yok", String.valueOf(t));
-        }
-    }
-
-    /** Belirteci sunucuya yazar (dk_fcm_kaydet: cihaz kimliği ve belirteç). */
-    static void tokenYaz(final Context c, final String token) {
-        final Context ac = c.getApplicationContext();
-        new Thread(() -> {
-            try {
-                JSONObject g = new JSONObject().put("p_cihaz", Kayit.kimlik(ac)).put("p_token", token);
-                teshis(ac, "fcm-token", rpc("dk_fcm_kaydet", g.toString()) ? "ok" : "red");
-            } catch (Throwable t) {
-                teshis(ac, "fcm-hata", String.valueOf(t));
-            }
-        }).start();
-    }
 
     /** Reddet (senkron): sunucuya "red" yazılır. Çağıran iş parçacığı ağ işini yapmalıdır. */
     static void redYaz(Context c, String kimlik) {
